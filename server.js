@@ -8,7 +8,19 @@ const crypto = require('crypto');
 const modules = require('./lessons');
 
 const PORT = process.env.PORT || 3000;
-const ADMIN_PIN = process.env.ADMIN_PIN || '1234';
+// Admin login (owner only) — username + password, NO PIN. The old Admin PIN
+// is dead: nothing in this file accepts a PIN any more.
+// The password itself is NEVER stored here — only its scrypt salted hash
+// (salt + hash below, generated from the owner's password). To override the
+// built-in credentials, set env vars ADMIN_USERNAME and/or
+// ADMIN_PASSWORD_HASH (format "salt:hexhash"). The owner can also change
+// both from Admin > Security & data; that stores the new hash in
+// data/db.json settings (never in a repo file).
+const ADMIN_DEFAULT_USERNAME = 'asadsg-admin';
+const ADMIN_DEFAULT_SALT = 'a939ec847505184c427c2bab9d1b2f98';
+const ADMIN_DEFAULT_HASH = '61f34f8d9e178e65d23c690fa1d0816bda9b4a1b1bf1c97f4a08922fd16548cacd42883c2632a124f49853a619e6f5821cc93e810761e64b43118f38876a80e2';
+const ADMIN_ENV_USERNAME = process.env.ADMIN_USERNAME || '';
+const ADMIN_ENV_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'searchguru-dev-secret-change-me';
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
@@ -47,8 +59,40 @@ function requireAuth(req, res, next) { const u = authUser(req); if (!u) return r
 function optionalAuth(req, res, next) { req.user = authUser(req) || null; next(); }
 function requireAdmin(req, res, next) {
   const t = req.headers['x-admin-token'];
-  if (!t || !db.adminTokens.find(x => x.token === t && new Date(x.expires) > new Date())) return res.status(403).json({ error: 'Admin is locked. Unlock with the admin PIN.' });
+  if (!t || !db.adminTokens.find(x => x.token === t && new Date(x.expires) > new Date())) return res.status(403).json({ error: 'Admin is locked. Log in at /admin-login with the Admin ID and password.' });
   next();
+}
+// --- admin credentials: env override > owner-changed values in db.settings > built-in default ---
+function parseEnvHash(v) {
+  if (!v) return null;
+  const i = v.indexOf(':');
+  if (i > 0) return { salt: v.slice(0, i), hash: v.slice(i + 1) };
+  return { salt: ADMIN_DEFAULT_SALT, hash: v };
+}
+function currentAdminCreds() {
+  if (ADMIN_ENV_USERNAME || ADMIN_ENV_PASSWORD_HASH) {
+    const envHash = parseEnvHash(ADMIN_ENV_PASSWORD_HASH);
+    return { username: ADMIN_ENV_USERNAME || db.settings.adminUsername || ADMIN_DEFAULT_USERNAME,
+      salt: envHash ? envHash.salt : (db.settings.adminSalt || ADMIN_DEFAULT_SALT),
+      hash: envHash ? envHash.hash : (db.settings.adminHash || ADMIN_DEFAULT_HASH),
+      fromEnv: true };
+  }
+  return { username: db.settings.adminUsername || ADMIN_DEFAULT_USERNAME,
+    salt: db.settings.adminSalt || ADMIN_DEFAULT_SALT,
+    hash: db.settings.adminHash || ADMIN_DEFAULT_HASH,
+    fromEnv: false };
+}
+function verifyAdminPassword(pw, creds) {
+  if (!pw || !creds || !creds.hash || !creds.salt) return false;
+  try { return crypto.timingSafeEqual(Buffer.from(hashPw(pw, creds.salt), 'hex'), Buffer.from(creds.hash, 'hex')); }
+  catch { return false; }
+}
+// Admin login rate limit: 5 wrong tries -> login paused for 5 minutes (per IP, in-memory).
+const adminAttempts = new Map();
+function adminLockInfo(req) {
+  const key = req.ip || 'unknown';
+  const a = adminAttempts.get(key) || { count: 0, lockedUntil: 0 };
+  return { key, a };
 }
 const publicUser = u => ({ id: u.id, name: u.name, email: u.email, level: u.level, language: u.language, createdAt: u.createdAt });
 
@@ -262,17 +306,50 @@ app.get('/api/leaderboard', (req, res) => {
   res.json({ leaderboard: rows, note: 'Points come from real quiz and lesson activity in this database. No invented rival learners are shown.' });
 });
 
-// ---------- admin (PIN-gated) ----------
+// ---------- admin (username + password only; the old PIN no longer works) ----------
+// Hidden login: the app links NOWHERE to /admin-login — the owner opens it
+// directly in the browser. Unlock lasts 12 hours on that device.
 app.post('/api/admin/unlock', (req, res) => {
-  if (String(req.body.pin || '') !== ADMIN_PIN) return res.status(401).json({ error: 'Wrong PIN.' });
+  const { key, a } = adminLockInfo(req);
+  if (a.lockedUntil && Date.now() < a.lockedUntil) return res.status(429).json({ error: 'Too many wrong attempts. Admin login is paused for 5 minutes — please try again later.' });
+  const { username, password } = req.body || {};
+  const creds = currentAdminCreds();
+  // A PIN is not a credential here: 'pin' is ignored entirely, so no PIN can ever unlock Admin.
+  if (String(username || '').trim() !== creds.username || !verifyAdminPassword(password || '', creds)) {
+    a.count += 1;
+    if (a.count >= 5) { a.lockedUntil = Date.now() + 5 * 60 * 1000; a.count = 0; }
+    adminAttempts.set(key, a);
+    return res.status(401).json({ error: 'Wrong Admin ID or password.' });
+  }
+  adminAttempts.delete(key);
   const t = token(); db.adminTokens.push({ token: t, expires: new Date(Date.now() + 12 * 3600e3).toISOString() }); saveDb(db);
-  res.json({ token: t });
+  res.json({ token: t, username: creds.username });
 });
 app.post('/api/admin/lock', requireAdmin, (req, res) => { const t = req.headers['x-admin-token']; db.adminTokens = db.adminTokens.filter(x => x.token !== t); saveDb(db); res.json({ ok: true }); });
+// Change the Admin ID and/or password (owner only, current password required).
+// Stored server-side in data/db.json settings as a fresh scrypt salted hash.
+// If the credentials come from env vars, they must be changed in the hosting
+// env vars instead — a db change would be silently overridden on restart.
+app.post('/api/admin/change-credentials', requireAdmin, (req, res) => {
+  const creds = currentAdminCreds();
+  if (creds.fromEnv) return res.status(400).json({ error: 'Admin credentials are set by environment variables (ADMIN_USERNAME / ADMIN_PASSWORD_HASH). Change them in Hostinger → Environment variables instead.' });
+  const { currentPassword, newUsername, newPassword } = req.body || {};
+  if (!verifyAdminPassword(currentPassword || '', creds)) return res.status(401).json({ error: 'Current admin password is wrong.' });
+  const nu = String(newUsername || '').trim() || creds.username;
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(nu)) return res.status(400).json({ error: 'Admin ID must be 3–32 characters: letters, numbers, - or _.' });
+  let ns = creds.salt, nh = creds.hash;
+  if (newPassword) {
+    if (String(newPassword).length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    ns = newSalt(); nh = hashPw(newPassword, ns);
+  }
+  db.settings.adminUsername = nu; db.settings.adminSalt = ns; db.settings.adminHash = nh; saveDb(db);
+  res.json({ ok: true, username: nu });
+});
 app.get('/api/admin/overview', requireAdmin, (req, res) => res.json({
   counts: { users: db.users.length, quizAttempts: db.quizAttempts.length, certificates: db.certificates.length, notes: db.notes.length, audits: 0 },
   users: db.users.map(publicUser), certificates: db.certificates,
   settings: db.settings, customLessons: db.customLessons, dailyOverrides: db.dailyOverrides,
+  adminUsername: currentAdminCreds().username,
 }));
 app.post('/api/admin/settings', requireAdmin, (req, res) => { db.settings = Object.assign(db.settings, req.body.settings || {}); saveDb(db); res.json({ settings: db.settings }); });
 app.post('/api/admin/daily', requireAdmin, (req, res) => {
@@ -292,6 +369,8 @@ app.post('/api/admin/lesson/:id/:action', requireAdmin, (req, res) => {
 });
 app.get('/api/admin/backup', requireAdmin, (req, res) => {
   const copy = JSON.parse(JSON.stringify(db)); delete copy.adminTokens; copy.users.forEach(u => { delete u.hash; delete u.salt; });
+  // Never include the admin password hash/salt in a backup download.
+  if (copy.settings) { delete copy.settings.adminHash; delete copy.settings.adminSalt; }
   res.json(copy);
 });
 app.post('/api/admin/test-gpt', requireAdmin, async (req, res) => {
@@ -302,6 +381,9 @@ app.post('/api/admin/test-gpt', requireAdmin, async (req, res) => {
 });
 
 app.get('/api/health', (req, res) => res.json({ ok: true, app: db.settings.appTitle, gptEnabled: !!OPENAI_API_KEY }));
+// Hidden admin login page — not linked anywhere in the app. The owner opens
+// /admin-login directly in the browser.
+app.get('/admin-login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 app.listen(PORT, () => console.log('SearchGuru AI running on port ' + PORT));
