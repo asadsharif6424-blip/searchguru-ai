@@ -21,31 +21,61 @@ h2{color:var(--green)}h3{color:var(--gold)}a{color:var(--green)}
 .quiz-opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;cursor:pointer}
 .toolrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px;margin:8px 0;background:#fff}
 .badge{background:var(--gold2);color:#fff;padding:2px 8px;border-radius:20px;font-size:12px}
-#auth{max-width:720px;margin:16px auto;padding:20px 24px;border:1px solid var(--gold2);border-radius:14px;background:#fffbe6}
-#adminLogin{max-width:720px;margin:16px auto;padding:20px 24px;border:1px solid var(--gold2);border-radius:14px;background:#fffbe6}
+html,body{overflow-x:hidden}
+#auth,#adminLogin{position:relative;z-index:1;max-width:460px;margin:28px auto;padding:28px 28px 24px;border-radius:20px;background:rgba(255,255,255,.75);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(212,175,55,.65);box-shadow:0 20px 50px rgba(4,120,87,.14),inset 0 1px 0 rgba(255,255,255,.85)}
+#auth::before,#adminLogin::before{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:#a7f3d0;filter:blur(70px);opacity:.6;top:-90px;left:-90px;z-index:-1;pointer-events:none}
+#auth::after,#adminLogin::after{content:"";position:absolute;width:240px;height:240px;border-radius:50%;background:#fde68a;filter:blur(70px);opacity:.55;bottom:-70px;right:-70px;z-index:-1;pointer-events:none}
+.glass-accent{height:4px;border-radius:99px;background:linear-gradient(90deg,#047857,#d4af37,#10b981);margin-bottom:18px}
+.brand{text-align:center;margin-bottom:6px}.brand b{font-size:28px;color:var(--green)}.brand b span{color:var(--gold2)}.brand p{margin:6px 0 0}
+#auth h2,#adminLogin h2{text-align:center;margin:14px 0 4px;font-size:22px}
+#auth .sub,#adminLogin .sub{text-align:center;margin:0 0 18px}
+.pill-tabs{display:flex;gap:6px;background:#eef7f2;border:1px solid var(--border);border-radius:99px;padding:5px;margin:0 0 18px}
+.pill-tabs .pill{flex:1;border:none;background:transparent;color:var(--green);font-weight:700;font-size:15px;padding:10px;border-radius:99px;cursor:pointer}
+.pill-tabs .pill.active{background:var(--green);color:#fff;box-shadow:0 4px 12px rgba(4,120,87,.3)}
+.field-label{display:block;font-weight:600;font-size:14px;margin:12px 0 2px;color:var(--text)}
+#auth input,#adminLogin input{margin:4px 0}
+#auth input:focus,#adminLogin input:focus{outline:none;border-color:var(--green2);box-shadow:0 0 0 3px rgba(16,185,129,.25)}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:44px}
+.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:none;font-size:18px;cursor:pointer;padding:6px;line-height:1}
+.btn-grad{background:linear-gradient(135deg,#047857,#10b981);width:100%;margin-top:14px;padding:12px;font-weight:700;box-shadow:0 8px 18px rgba(4,120,87,.28)}
+.btn-grad:disabled{opacity:.7;cursor:wait}
+.btn.gold-outline{background:#fffdf5;color:var(--gold);border:1.5px solid var(--gold2);width:100%;margin-top:10px;font-weight:700}
+.btn.gold-outline:hover{background:#fff8e1}
+.auth-note{text-align:center;font-size:13px;color:var(--muted);margin:16px 0 0}
 #auth .err,#adminLogin .err{color:#b91c1c;font-weight:600;min-height:20px}
+#auth .ok,#adminLogin .ok{color:#047857;font-weight:600;min-height:20px}
 .hidden{display:none}#app.hidden{display:none}.muted{color:var(--muted);font-size:14px}
 @media(max-width:700px){nav{width:64px}nav button span{display:none}nav button{font-size:20px;text-align:center}}
 </style></head><body>
 <header><div><b>SearchGuru <span>AI</span></b><small id="tagline">Learn SEO, GEO &amp; AEO — from zero to professional.</small></div><div><span id="announce"></span></div></header>
 <div id="auth">
-  <h2>Welcome to SearchGuru AI</h2><p class="muted">Log in, sign up, or continue as a <b>guest</b> — no account needed. Log in or sign up only if you want your progress, quizzes and certificates saved to your account and synced across devices. The menu (Home, Learn, Tutor, Practice, Tools, Notes) appears after you log in, sign up, or continue as a guest.</p>
-  <p><button class="btn gold" onclick="continueAsGuest()">Continue as guest →</button></p>
-  <div><button class="btn" id="tabLogin" onclick="authTab('login')">Log in</button> <button class="btn ghost" id="tabSignup" onclick="authTab('signup')">Sign up</button></div>
-  <div id="signupFields" class="hidden"><input id="suName" placeholder="Full name"></div>
-  <input id="auEmail" type="email" placeholder="Email">
-  <input id="auPass" type="password" placeholder="Password (min 6 characters)">
-  <div id="signupExtra" class="hidden"><select id="suLevel"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
-  <select id="suLang"><option>English</option><option>Urdu</option><option>Roman Urdu</option></select></div>
-  <button class="btn" id="authBtn" style="width:100%" onclick="doAuth()">Continue</button>
+  <div class="glass-accent"></div>
+  <div class="brand"><b>SearchGuru <span>AI</span></b><p class="muted">Learn SEO, GEO &amp; AEO — from zero to professional.</p></div>
+  <h2>Welcome to SearchGuru AI</h2>
+  <p class="muted sub">Log in, sign up, or continue as a <b>guest</b> — no account needed.</p>
+  <div class="pill-tabs"><button class="pill active" id="tabLogin" onclick="authTab('login')">Log in</button><button class="pill" id="tabSignup" onclick="authTab('signup')">Sign up</button></div>
+  <div id="signupFields" class="hidden"><label class="field-label" for="suName">Full name</label><input id="suName" placeholder="Full name" autocomplete="name"></div>
+  <label class="field-label" for="auEmail">Email</label>
+  <input id="auEmail" type="email" placeholder="Email" autocomplete="email">
+  <label class="field-label" for="auPass">Password</label>
+  <div class="pw-wrap"><input id="auPass" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password"><button type="button" class="eye" onclick="togglePw('auPass',this)" aria-label="Show password">👁</button></div>
+  <div id="signupExtra" class="hidden"><label class="field-label" for="suLevel">Level</label><select id="suLevel"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
+  <label class="field-label" for="suLang">Language</label><select id="suLang"><option>English</option><option>Urdu</option><option>Roman Urdu</option></select></div>
+  <button class="btn btn-grad" id="authBtn" onclick="doAuth()">Continue</button>
+  <button class="btn gold-outline" onclick="continueAsGuest()">Continue as guest →</button>
   <p id="authErr" class="err"></p>
-  <p class="muted">Login is optional. Guest progress is saved in this browser only. No API key needed; the tutor works from its knowledge base until an OpenAI key is added by the owner.</p>
+  <p class="auth-note">The menu (Home, Learn, Tutor, Practice, Tools, Notes) appears after you log in, sign up, or continue as a guest.</p>
 </div>
 <div id="adminLogin" class="hidden">
-  <h2>Admin login</h2><p class="muted">Owner only. This page is not linked anywhere in the app — open <b>/admin-login</b> directly in your browser. After 5 wrong tries, admin login pauses for 5 minutes.</p>
+  <div class="glass-accent"></div>
+  <div class="brand"><b>SearchGuru <span>AI</span></b><p class="muted">Learn SEO, GEO &amp; AEO — from zero to professional.</p></div>
+  <h2>Admin login</h2><p class="muted sub">Owner only. This page is not linked anywhere in the app — open <b>/admin-login</b> directly in your browser. After 5 wrong tries, admin login pauses for 5 minutes.</p>
+  <label class="field-label" for="adUser">Admin ID name</label>
   <input id="adUser" placeholder="Admin ID name" autocomplete="username">
-  <input id="adPass" type="password" placeholder="Admin password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doAdminLogin()">
-  <button class="btn" id="adminLoginBtn" style="width:100%" onclick="doAdminLogin()">Log in as Admin</button>
+  <label class="field-label" for="adPass">Admin password</label>
+  <div class="pw-wrap"><input id="adPass" type="password" placeholder="Admin password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doAdminLogin()"><button type="button" class="eye" onclick="togglePw('adPass',this)" aria-label="Show password">👁</button></div>
+  <button class="btn btn-grad" id="adminLoginBtn" onclick="doAdminLogin()">Log in as Admin</button>
   <p id="adminErr" class="err"></p>
 </div>
 <div id="app" class="hidden">
@@ -78,7 +108,8 @@ async function api(p,o={}){
     return j;
   }catch(e){return {error:'Could not reach the server ('+(e&&e.name==='TimeoutError'?'it took too long to respond':'network error')+'). You are browsing as a guest — your work is saved in this browser. Please check your connection and try again.'};}
 }
-function authTab(m){mode=m;document.getElementById('signupFields').classList.toggle('hidden',m==='login');document.getElementById('signupExtra').classList.toggle('hidden',m==='login');}
+function authTab(m){mode=m;document.getElementById('signupFields').classList.toggle('hidden',m==='login');document.getElementById('signupExtra').classList.toggle('hidden',m==='login');document.getElementById('tabLogin').classList.toggle('active',m==='login');document.getElementById('tabSignup').classList.toggle('active',m==='signup');document.getElementById('auPass').setAttribute('autocomplete',m==='signup'?'new-password':'current-password');showAuthErr('');}
+function togglePw(id,btn){const el=document.getElementById(id);const show=el.type==='password';el.type=show?'text':'password';btn.textContent=show?'🙈':'👁';btn.setAttribute('aria-label',show?'Hide password':'Show password');}
 function showAuthErr(m){document.getElementById('authErr').textContent=m||'';}
 // The main menu (#app sidebar) is hidden on the login/signup page.
 // It is shown only after login, signup, or "Continue as guest".
