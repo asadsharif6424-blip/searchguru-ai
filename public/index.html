@@ -10,7 +10,10 @@ header b{font-size:20px}header b span{color:var(--gold2)}header small{display:bl
 nav{width:210px;background:var(--surface);border-right:1px solid var(--border);padding:12px;display:flex;flex-direction:column;gap:6px}
 nav button{text-align:left;padding:11px 12px;border:1px solid transparent;background:none;border-radius:8px;cursor:pointer;font-size:15px;color:var(--text)}
 nav button.active{background:var(--green);color:#fff}
-nav .user{margin-top:auto;font-size:13px;color:var(--muted);border-top:1px solid var(--border);padding-top:10px}
+nav .user{margin-top:auto;font-size:13px;color:var(--muted);border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:10px;min-width:0;overflow:hidden}
+nav .user #userInfo{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav .user #authNavBtns{display:block;min-width:0}
+nav .user #authNavBtns button,nav .user #logoutBtn{width:100%;margin:0;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{flex:1;padding:22px;max-width:900px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin:12px 0}
 .btn{background:var(--green);color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-size:15px}
@@ -46,7 +49,7 @@ html,body{overflow-x:hidden}
 #auth .err,#adminLogin .err{color:#b91c1c;font-weight:600;min-height:20px}
 #auth .ok,#adminLogin .ok{color:#047857;font-weight:600;min-height:20px}
 .hidden{display:none}#app.hidden{display:none}.muted{color:var(--muted);font-size:14px}
-@media(max-width:700px){nav{width:64px}nav button span{display:none}nav button{font-size:20px;text-align:center}}
+@media(max-width:700px){nav{width:64px}nav button span{display:none}nav button{font-size:20px;text-align:center}nav .user{padding-top:8px;gap:8px}nav .user #userInfo{display:none}nav .user #logoutBtn{padding:11px 4px}}
 </style></head><body>
 <header><div><b>SearchGuru <span>AI</span></b><small id="tagline">Learn SEO, GEO &amp; AEO — from zero to professional.</small></div><div><span id="announce"></span></div></header>
 <div id="auth">
@@ -85,7 +88,7 @@ html,body{overflow-x:hidden}
   <button onclick="go('tools',this)">🛠️ <span>Tools</span></button>
   <button onclick="go('notes',this)">📝 <span>Notes</span></button>
   <button id="adminNav" class="hidden" onclick="go('admin',this)">⚙️ <span>Admin</span></button>
-  <div class="user"><span id="userInfo"></span><br><span id="authNavBtns"><button class="btn ghost" onclick="showAuthPanel()">Log in / Sign up</button></span><button class="btn ghost hidden" id="logoutBtn" onclick="logout()">Log out</button></div>
+  <div class="user"><span id="userInfo"></span><span id="authNavBtns"><button class="btn ghost" onclick="showAuthPanel()">Log in / Sign up</button></span><button class="btn ghost hidden" id="logoutBtn" onclick="logout()">🚪 <span>Log out</span></button></div>
 </nav>
 <main id="main"></main>
 </div>
@@ -142,8 +145,8 @@ async function doAuth(){
     enter();
   }finally{btn.disabled=false; btn.textContent='Continue';}
 }
-async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');hideApp();document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');document.getElementById('userInfo').textContent='';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden');}
-function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');showApp();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
+async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');hideApp();document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');document.getElementById('userInfo').textContent='';document.getElementById('userInfo').title='';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden');}
+function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');showApp();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('userInfo').title=me.name+' — '+me.email;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
 function go(tab,el){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active')); if(el)el.classList.add('active'); ({home:showHome,learn:showLearn,tutor:showTutor,practice:showPractice,tools:showTools,notes:showNotes,admin:showAdminPage}[tab]||showHome)();}
 async function loadData(){const m=await api('/api/modules');modules=m.modules||[]; if(me){const pr=await api('/api/progress'); if(!pr.error)progress=pr;}}
 async function showHome(){
