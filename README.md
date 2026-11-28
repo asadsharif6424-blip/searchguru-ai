@@ -25,14 +25,17 @@ Home, Learn, Tutor, Practice, Tools, Notes, Admin (PIN-gated, owner only).
   Competitor Checker (on-page signals only — backlink counts are NOT invented),
   Local SEO Pack, Leaderboard (real points only), Weekly Learning Plan.
 - **Notes** — save and delete personal notes/bookmarks.
-- **Login / Signup — OPTIONAL** — the home page, lessons, tutor, tools and notes
-  open directly with no account. A "Continue as guest" button is on the home
-  page; guest progress is saved in the browser (localStorage). Login/signup
-  is only for saving progress to an account across devices. Auth forms show
-  exact errors (duplicate email, wrong password, weak password, network
-  error) and never block the page if the auth API is slow/down — the app
-  falls back to guest mode. Accounts are stored in the database, passwords
-  only as salted scrypt hashes, 30-day sessions.
+- **Login / Signup — OPTIONAL, no menu on the auth page** — the first screen is
+  only the SearchGuru AI login/signup form (plus "Continue as guest"). The main
+  menu (Home, Learn, Tutor, Practice, Tools, Notes sidebar) is REMOVED from
+  the login/signup page and appears only AFTER the user logs in, signs up, or
+  taps "Continue as guest". Guest progress is saved in the browser
+  (localStorage). Login/signup is only for saving progress to an account
+  across devices. Auth forms show exact errors (duplicate email, wrong
+  password, weak password, network error) and never block the page if the
+  auth API is slow/down — the app falls back to guest mode. Accounts are
+  stored in the database, passwords only as salted scrypt hashes, 30-day
+  sessions. Logging out returns to the clean login/signup page with no menu.
 - **Admin (PIN-gated)** — Users / registered accounts, Certificates, Daily
   challenge override, Content approvals (custom lessons saved as pending),
   Control center (rename app, tagline, pass marks), Data manager (JSON backup,
@@ -79,9 +82,10 @@ The subdomain **searchguru.digitalpirmahal.com** is already created in Hostinger
    - `SESSION_SECRET` — a long random string
    - `OPENAI_API_KEY` — optional, only if you want live GPT tutor replies
    - `OPENAI_MODEL` — optional, default `gpt-4o-mini`
-5. Deploy. Open https://searchguru.digitalpirmahal.com — the home page opens
-   directly (guest mode, no login needed). Log in / sign up only if you want
-   progress saved to an account. Unlock Admin with your PIN.
+5. Deploy. Open https://searchguru.digitalpirmahal.com — the login/signup page
+   opens first, with NO menu. Log in, sign up, or tap "Continue as guest"
+   (guest mode, no login needed) and the menu then appears. Log in / sign up
+   only if you want progress saved to an account. Unlock Admin with your PIN.
 
 ## MySQL option (optional)
 
