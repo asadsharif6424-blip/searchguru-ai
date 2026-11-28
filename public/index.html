@@ -23,12 +23,12 @@ h2{color:var(--green)}h3{color:var(--gold)}a{color:var(--green)}
 .badge{background:var(--gold2);color:#fff;padding:2px 8px;border-radius:20px;font-size:12px}
 #auth{max-width:720px;margin:16px auto;padding:20px 24px;border:1px solid var(--gold2);border-radius:14px;background:#fffbe6}
 #auth .err{color:#b91c1c;font-weight:600;min-height:20px}
-.hidden{display:none}.muted{color:var(--muted);font-size:14px}
+.hidden{display:none}#app.hidden{display:none}.muted{color:var(--muted);font-size:14px}
 @media(max-width:700px){nav{width:64px}nav button span{display:none}nav button{font-size:20px;text-align:center}}
 </style></head><body>
 <header><div><b>SearchGuru <span>AI</span></b><small id="tagline">Learn SEO, GEO &amp; AEO — from zero to professional.</small></div><div><span id="announce"></span> <button class="btn gold" id="adminBtn" onclick="showAdmin()">🔒 Admin</button></div></header>
 <div id="auth">
-  <h2>Welcome to SearchGuru AI</h2><p class="muted">Browse everything as a <b>guest</b> — no account needed. Log in or sign up only if you want your progress, quizzes and certificates saved to your account and synced across devices.</p>
+  <h2>Welcome to SearchGuru AI</h2><p class="muted">Log in, sign up, or continue as a <b>guest</b> — no account needed. Log in or sign up only if you want your progress, quizzes and certificates saved to your account and synced across devices. The menu (Home, Learn, Tutor, Practice, Tools, Notes) appears after you log in, sign up, or continue as a guest.</p>
   <p><button class="btn gold" onclick="continueAsGuest()">Continue as guest →</button></p>
   <div><button class="btn" id="tabLogin" onclick="authTab('login')">Log in</button> <button class="btn ghost" id="tabSignup" onclick="authTab('signup')">Sign up</button></div>
   <div id="signupFields" class="hidden"><input id="suName" placeholder="Full name"></div>
@@ -40,7 +40,7 @@ h2{color:var(--green)}h3{color:var(--gold)}a{color:var(--green)}
   <p id="authErr" class="err"></p>
   <p class="muted">Login is optional. Guest progress is saved in this browser only. No API key needed; the tutor works from its knowledge base until an OpenAI key is added by the owner.</p>
 </div>
-<div id="app">
+<div id="app" class="hidden">
 <nav>
   <button class="active" onclick="go('home',this)">🏠 <span>Home</span></button>
   <button onclick="go('learn',this)">📚 <span>Learn</span></button>
@@ -72,8 +72,12 @@ async function api(p,o={}){
 }
 function authTab(m){mode=m;document.getElementById('signupFields').classList.toggle('hidden',m==='login');document.getElementById('signupExtra').classList.toggle('hidden',m==='login');}
 function showAuthErr(m){document.getElementById('authErr').textContent=m||'';}
-function showAuthPanel(){guestDismissed=false;localStorage.removeItem('sg_guest_dismissed');document.getElementById('auth').classList.remove('hidden');document.getElementById('auth').scrollIntoView({behavior:'smooth'});}
-function continueAsGuest(){guestDismissed=true;localStorage.setItem('sg_guest_dismissed','1');document.getElementById('auth').classList.add('hidden');go('home');}
+// The main menu (#app sidebar) is hidden on the login/signup page.
+// It is shown only after login, signup, or "Continue as guest".
+function showApp(){document.getElementById('app').classList.remove('hidden');}
+function hideApp(){document.getElementById('app').classList.add('hidden');}
+function showAuthPanel(){guestDismissed=false;localStorage.removeItem('sg_guest_dismissed');hideApp();document.getElementById('auth').classList.remove('hidden');document.getElementById('auth').scrollIntoView({behavior:'smooth'});}
+function continueAsGuest(){guestDismissed=true;localStorage.setItem('sg_guest_dismissed','1');document.getElementById('auth').classList.add('hidden');showApp();loadData().then(()=>go('home'));}
 async function doAuth(){
   showAuthErr('');
   const email=document.getElementById('auEmail').value.trim(), pass=document.getElementById('auPass').value;
@@ -96,9 +100,9 @@ async function doAuth(){
     enter();
   }finally{btn.disabled=false; btn.textContent='Continue';}
 }
-async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');guest=loadGuest();enterGuest();}
-function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
-function enterGuest(){me=null;document.getElementById('userInfo').textContent='Guest — progress saved in this browser';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden'); if(!guestDismissed)document.getElementById('auth').classList.remove('hidden'); else document.getElementById('auth').classList.add('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
+async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');guest=loadGuest();guestDismissed=false;localStorage.removeItem('sg_guest_dismissed');hideApp();document.getElementById('auth').classList.remove('hidden');document.getElementById('userInfo').textContent='';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden');}
+function enter(){document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
+function enterGuest(){me=null;document.getElementById('userInfo').textContent='Guest — progress saved in this browser';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); if(!guestDismissed){hideApp();document.getElementById('auth').classList.remove('hidden');return;} document.getElementById('auth').classList.add('hidden');showApp(); loadData().then(()=>go('home'));}
 function go(tab,el){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active')); if(el)el.classList.add('active'); ({home:showHome,learn:showLearn,tutor:showTutor,practice:showPractice,tools:showTools,notes:showNotes,admin:showAdminPage}[tab]||showHome)();}
 async function loadData(){const m=await api('/api/modules');modules=m.modules||[]; if(me){const pr=await api('/api/progress'); if(!pr.error)progress=pr;}}
 async function showHome(){
@@ -219,9 +223,9 @@ async function showNotes(){
 async function addNote(){const t=document.getElementById('nt').value.trim(); if(!t)return; if(me){const d=await api('/api/notes',{method:'POST',body:JSON.stringify({text:t})}); if(d.error){alert(d.error);return;}} else{guest.notes.push({id:'n'+Date.now(),text:t,at:new Date().toISOString()});saveGuest(guest);} showNotes();}
 async function delNote(id){if(me){await api('/api/notes/'+id,{method:'DELETE'});} else{guest.notes=guest.notes.filter(n=>n.id!==id);saveGuest(guest);} showNotes();}
 function showAdmin(){
-  if(adminToken){document.getElementById('adminNav').classList.remove('hidden');go('admin');return;}
+  if(adminToken){document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');go('admin');return;}
   const pin=prompt('Enter admin PIN (default 1234 — change ADMIN_PIN in .env):'); if(!pin)return;
-  api('/api/admin/unlock',{method:'POST',body:JSON.stringify({pin})}).then(d=>{if(d.error){alert(d.error);return;}adminToken=d.token;localStorage.setItem('sg_admin',adminToken);document.getElementById('adminNav').classList.remove('hidden');go('admin');});
+  api('/api/admin/unlock',{method:'POST',body:JSON.stringify({pin})}).then(d=>{if(d.error){alert(d.error);return;}adminToken=d.token;localStorage.setItem('sg_admin',adminToken);document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');go('admin');});
 }
 async function showAdminPage(){
   const d=await api('/api/admin/overview');
