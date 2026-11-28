@@ -13,6 +13,8 @@ nav button.active{background:var(--green);color:#fff}
 nav .user{margin-top:auto;font-size:13px;color:var(--muted);border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:10px;min-width:0;overflow:hidden}
 nav .user #userInfo{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav .user #authNavBtns{display:block;min-width:0}
+/* Safety net: the sidebar must never show "Log in / Sign up" and "Log out" at the same time — once Log out is visible, the login button is hidden by CSS too, not just by JS. */
+nav .user:has(#logoutBtn:not(.hidden)) #authNavBtns{display:none}
 nav .user #authNavBtns button,nav .user #logoutBtn{width:100%;margin:0;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{flex:1;padding:22px;max-width:900px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin:12px 0}
@@ -107,6 +109,7 @@ async function api(p,o={}){
   try{
     const r=await fetch(p,{...o,headers:{'Content-Type':'application/json',Authorization:token?'Bearer '+token:'','x-admin-token':adminToken,...(o.headers||{})},signal:AbortSignal.timeout(15000)});
     const j=await r.json().catch(()=>({error:'Server gave an unreadable reply. Please try again.'}));
+    if(j&&typeof j==='object')j._status=r.status;
     return j;
   }catch(e){return {error:'Could not reach the server ('+(e&&e.name==='TimeoutError'?'it took too long to respond':'network error')+'). Please check your connection and try again.'};}
 }
@@ -121,6 +124,16 @@ function showAuthPanel(){hideApp();document.getElementById('adminLogin').classLi
 // Hidden admin login — reached ONLY by opening /admin-login directly.
 // There is no Admin button or link anywhere in the app.
 function showAdminLogin(){hideApp();document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.remove('hidden');}
+// One place decides the sidebar footer buttons, so "Log in / Sign up" and
+// "Log out" can never both be visible: any session (learner or admin) shows
+// only "Log out"; no session shows only "Log in / Sign up".
+function syncSidebar(){const signedIn=!!(me||adminToken);document.getElementById('authNavBtns').classList.toggle('hidden',signedIn);document.getElementById('logoutBtn').classList.toggle('hidden',!signedIn);}
+// The server answers 403 for a missing/expired admin token. That reply
+// must never be rendered as page content on /admin-login — it tells the
+// user to go to /admin-login when they may already be there, and there is
+// no form on that page. Detect it by status, so the message text itself
+// appears nowhere in this file.
+function adminLockedErr(d){return d&&d._status===403;}
 async function doAdminLogin(){
   const btn=document.getElementById('adminLoginBtn'); btn.disabled=true; btn.textContent='Logging in…';
   document.getElementById('adminErr').textContent='';
@@ -132,7 +145,7 @@ async function doAdminLogin(){
     document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');
     // Admin is now signed in: never show the "Log in / Sign up" button again.
     document.getElementById('userInfo').textContent='Admin — '+(d.username||'admin');document.getElementById('userInfo').title='Admin — '+(d.username||'admin');
-    document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden');
+    syncSidebar();
     loadData().then(()=>go('admin'));
   }finally{btn.disabled=false; btn.textContent='Log in as Admin';}
 }
@@ -155,8 +168,8 @@ async function doAuth(){
     enter();
   }finally{btn.disabled=false; btn.textContent='Continue';}
 }
-async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');adminToken='';localStorage.removeItem('sg_admin');document.getElementById('adminNav').classList.add('hidden');hideApp();document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');document.getElementById('userInfo').textContent='';document.getElementById('userInfo').title='';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden');}
-function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');showApp();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('userInfo').title=me.name+' — '+me.email;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
+async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');adminToken='';localStorage.removeItem('sg_admin');document.getElementById('adminNav').classList.add('hidden');hideApp();document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');document.getElementById('userInfo').textContent='';document.getElementById('userInfo').title='';syncSidebar();}
+function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');showApp();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('userInfo').title=me.name+' — '+me.email;syncSidebar(); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
 function go(tab,el){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active')); if(el)el.classList.add('active'); ({home:showHome,learn:showLearn,tutor:showTutor,practice:showPractice,tools:showTools,notes:showNotes,admin:showAdminPage}[tab]||showHome)();}
 async function loadData(){const m=await api('/api/modules');modules=m.modules||[]; if(me){const pr=await api('/api/progress'); if(!pr.error)progress=pr;}}
 async function showHome(){
@@ -274,8 +287,16 @@ async function addNote(){const t=document.getElementById('nt').value.trim(); if(
 async function delNote(id){await api('/api/notes/'+id,{method:'DELETE'}); showNotes();}
 async function showAdminPage(){
   const d=await api('/api/admin/overview');
-  if(d.error){document.getElementById('main').innerHTML='<p>'+d.error+'</p>';return;}
-  if(d.adminUsername){document.getElementById('userInfo').textContent='Admin — '+d.adminUsername;document.getElementById('userInfo').title='Admin — '+d.adminUsername;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden');}
+  if(d.error){
+    // A missing/expired admin token must never render the server's 403
+    // reply as a page — it tells the user to go to /admin-login when they
+    // may already be there, and there is no form on that page. Clear the
+    // dead token and show the Admin login form instead, so the Admin
+    // button always works.
+    if(adminLockedErr(d)){adminToken='';localStorage.removeItem('sg_admin');}
+    syncSidebar();showAdminLogin();return;
+  }
+  if(d.adminUsername){document.getElementById('userInfo').textContent='Admin — '+d.adminUsername;document.getElementById('userInfo').title='Admin — '+d.adminUsername;syncSidebar();}
   document.getElementById('main').innerHTML=`<h2>Admin — Owner Control Center</h2>
   <div class="card"><h3>Counts</h3><p>Users: ${d.counts.users} · Quiz attempts: ${d.counts.quizAttempts} · Certificates: ${d.counts.certificates} · Notes: ${d.counts.notes}</p></div>
   <div class="card"><h3>Users — Registered accounts</h3>${d.users.map(u=>`<p>${u.name} — ${u.email} · ${u.level} · ${u.language}</p>`).join('')||'<p>No users yet.</p>'}</div>
@@ -303,8 +324,17 @@ async function testGpt(){const d=await api('/api/admin/test-gpt',{method:'POST'}
   // nothing else. It is not linked anywhere in the app. Check this FIRST,
   // before any settings fetch, so the regular login form never flashes.
   if(location.pathname==='/admin-login'){
-    if(adminToken){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');document.getElementById('userInfo').textContent='Admin — Owner';document.getElementById('userInfo').title='Admin — Owner';document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden');loadData().then(()=>go('admin'));}
-    else showAdminLogin();
+    // Always show the Admin login form FIRST — never a locked-admin
+    // message. A token saved in this browser may be expired or revoked
+    // (admin tokens last 12 hours and die on a fresh database), so it is
+    // only trusted AFTER the server confirms it. While it is checked the
+    // form stays on screen; only a confirmed token opens the Admin panel.
+    showAdminLogin();syncSidebar();
+    if(adminToken){
+      const d=await api('/api/admin/overview');
+      if(!d.error&&d.adminUsername!==undefined){document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');document.getElementById('userInfo').textContent='Admin — '+(d.adminUsername||'Owner');document.getElementById('userInfo').title='Admin — '+(d.adminUsername||'Owner');syncSidebar();loadData().then(()=>go('admin'));}
+      else{if(adminLockedErr(d)){adminToken='';localStorage.removeItem('sg_admin');}syncSidebar();}
+    }
     return;
   }
   // Login is required: the auth page is the entry screen. The app is shown
