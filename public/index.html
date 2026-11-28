@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SearchGuru AI — SEO, GEO &amp; AEO Learning</title>
+<style>
+:root{--green:#047857;--green2:#10b981;--gold:#b8860b;--gold2:#d4af37;--bg:#ffffff;--surface:#f6fbf8;--text:#1a2e26;--muted:#5b6f66;--border:#d9e8df}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--green);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:20px}header b span{color:var(--gold2)}header small{display:block;font-size:12px;opacity:.9}
+#app{display:flex;min-height:calc(100vh - 62px)}
+nav{width:210px;background:var(--surface);border-right:1px solid var(--border);padding:12px;display:flex;flex-direction:column;gap:6px}
+nav button{text-align:left;padding:11px 12px;border:1px solid transparent;background:none;border-radius:8px;cursor:pointer;font-size:15px;color:var(--text)}
+nav button.active{background:var(--green);color:#fff}
+nav .user{margin-top:auto;font-size:13px;color:var(--muted);border-top:1px solid var(--border);padding-top:10px}
+main{flex:1;padding:22px;max-width:900px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin:12px 0}
+.btn{background:var(--green);color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-size:15px}
+.btn.gold{background:var(--gold);color:#fff}.btn.ghost{background:#fff;color:var(--green);border:1px solid var(--green)}
+input,select,textarea{width:100%;padding:10px;margin:6px 0;border:1px solid var(--border);border-radius:8px;font-size:15px}
+h2{color:var(--green)}h3{color:var(--gold)}a{color:var(--green)}
+.lesson{cursor:pointer}.lesson:hover{border-color:var(--green)}
+.quiz-opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;cursor:pointer}
+.toolrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px;margin:8px 0;background:#fff}
+.badge{background:var(--gold2);color:#fff;padding:2px 8px;border-radius:20px;font-size:12px}
+#auth{max-width:420px;margin:60px auto;padding:24px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.hidden{display:none}.muted{color:var(--muted);font-size:14px}
+@media(max-width:700px){nav{width:64px}nav button span{display:none}nav button{font-size:20px;text-align:center}}
+</style></head><body>
+<header><div><b>SearchGuru <span>AI</span></b><small id="tagline">Learn SEO, GEO &amp; AEO — from zero to professional.</small></div><div><span id="announce"></span> <button class="btn gold" id="adminBtn" onclick="showAdmin()">🔒 Admin</button></div></header>
+<div id="auth">
+  <h2>Welcome to SearchGuru AI</h2><p class="muted">Log in or sign up to track your progress, quizzes and certificates.</p>
+  <div><button class="btn" id="tabLogin" onclick="authTab('login')">Log in</button> <button class="btn ghost" id="tabSignup" onclick="authTab('signup')">Sign up</button></div>
+  <div id="signupFields" class="hidden"><input id="suName" placeholder="Full name"></div>
+  <input id="auEmail" type="email" placeholder="Email">
+  <input id="auPass" type="password" placeholder="Password (min 6 characters)">
+  <div id="signupExtra" class="hidden"><select id="suLevel"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
+  <select id="suLang"><option>English</option><option>Urdu</option><option>Roman Urdu</option></select></div>
+  <button class="btn" style="width:100%" onclick="doAuth()">Continue</button>
+  <p id="authErr" style="color:#b91c1c"></p>
+  <p class="muted">Demo: create any account — data is stored in this site's database. No API key needed; the tutor works from its knowledge base until an OpenAI key is added by the owner.</p>
+</div>
+<div id="app" class="hidden">
+<nav>
+  <button class="active" onclick="go('home',this)">🏠 <span>Home</span></button>
+  <button onclick="go('learn',this)">📚 <span>Learn</span></button>
+  <button onclick="go('tutor',this)">💬 <span>Tutor</span></button>
+  <button onclick="go('practice',this)">🧠 <span>Practice</span></button>
+  <button onclick="go('tools',this)">🛠️ <span>Tools</span></button>
+  <button onclick="go('notes',this)">📝 <span>Notes</span></button>
+  <button id="adminNav" class="hidden" onclick="go('admin',this)">⚙️ <span>Admin</span></button>
+  <div class="user"><span id="userInfo"></span><br><button class="btn ghost" onclick="logout()">Log out</button></div>
+</nav>
+<main id="main"></main>
+</div>
+<script>
+let me=null, token=localStorage.getItem('sg_token')||'', adminToken=localStorage.getItem('sg_admin')||'';
+let modules=[], progress={completed:[],quizAttempts:[],points:0}, mode='login';
+const api=(p,o={})=>fetch(p,{...o,headers:{'Content-Type':'application/json',Authorization:token?'Bearer '+token:'','x-admin-token':adminToken,...(o.headers||{})}}).then(r=>r.json());
+function authTab(m){mode=m;document.getElementById('signupFields').classList.toggle('hidden',m==='login');document.getElementById('signupExtra').classList.toggle('hidden',m==='login');}
+async function doAuth(){
+  const email=document.getElementById('auEmail').value, pass=document.getElementById('auPass').value;
+  const body={email,password:pass};
+  if(mode==='signup'){body.name=document.getElementById('suName').value;body.level=document.getElementById('suLevel').value;body.language=document.getElementById('suLang').value;}
+  const d=await api('/api/auth/'+mode,{method:'POST',body:JSON.stringify(body)});
+  if(d.error){document.getElementById('authErr').textContent=d.error;return;}
+  token=d.token; localStorage.setItem('sg_token',token); me=d.user; enter();
+}
+async function logout(){await api('/api/auth/logout',{method:'POST'});token='';localStorage.removeItem('sg_token');location.reload();}
+function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('userInfo').textContent=me.name+' — '+me.email; if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); go('home');}
+function go(tab,el){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active')); if(el)el.classList.add('active'); ({home:showHome,learn:showLearn,tutor:showTutor,practice:showPractice,tools:showTools,notes:showNotes,admin:showAdminPage}[tab]||showHome)();}
+async function loadData(){const m=await api('/api/modules');modules=m.modules||[]; if(token){progress=await api('/api/progress');}}
+async function showHome(){
+  await loadData();
+  const done=progress.completed.length, total=modules.reduce((s,m)=>s+m.lessons.length,0);
+  document.getElementById('main').innerHTML=`<h2>Welcome back, ${me.name} 👋</h2>
+  <div class="card"><b>Your progress:</b> ${done} / ${total} lessons completed · ${progress.points||0} points · ${progress.quizAttempts.length} quiz attempts</div>
+  <div class="card"><h3>Recommended next lesson</h3><p>${nextLesson()}</p><button class="btn" onclick="go('learn')">Continue learning</button></div>
+  <div class="card"><h3>What is SearchGuru AI?</h3><p>An AI tutor for SEO, GEO and AEO — 7 modules, quizzes, certificates, a website analyzer, keyword and content tools, and a mock exam. Start in <b>Learn</b>, ask anything in <b>Tutor</b>, and practise in <b>Practice</b>.</p></div>`;
+}
+function nextLesson(){for(const m of modules)for(const l of m.lessons)if(!progress.completed.includes(l.id))return m.title+' — '+l.title;return 'All lessons completed — well done!';}
+async function showLearn(){
+  await loadData();
+  let h='<h2>Learn — 7 modules</h2>';
+  for(const m of modules){const done=m.lessons.filter(l=>progress.completed.includes(l.id)).length;
+    h+=`<div class="card"><h3>${m.title} <span class="badge">${m.level}</span></h3><p>${m.description}</p><p>${done}/${m.lessons.length} lessons done · Quiz: ${m.quizCount} questions</p>
+    ${m.lessons.map(l=>`<div class="card lesson" onclick="openLesson('${m.id}','${l.id}')"><b>${progress.completed.includes(l.id)?'✓ ':''}${l.title}</b><p class="muted">${l.keyPoints.join(' · ')}</p></div>`).join('')}
+    <button class="btn" onclick="openQuiz('${m.id}')">Take ${m.title} quiz</button></div>`;}
+  document.getElementById('main').innerHTML=h;
+}
+function openLesson(mid,lid){
+  const m=modules.find(x=>x.id===mid), l=m.lessons.find(x=>x.id===lid);
+  document.getElementById('main').innerHTML=`<button class="btn ghost" onclick="showLearn()">← All modules</button><div class="card"><h2>${l.title}</h2><p class="muted">${m.title} · ${l.level}</p><p>${l.content}</p><h3>Key points</h3><ul>${l.keyPoints.map(k=>`<li>${k}</li>`).join('')}</ul><h3>Assignment</h3><p>${l.assignment}</p>
+  <button class="btn" onclick="completeLesson('${lid}')">✓ Mark lesson complete</button></div>`;
+}
+async function completeLesson(lid){await api('/api/progress/complete',{method:'POST',body:JSON.stringify({lessonId:lid})});alert('Lesson marked complete!');showLearn();}
+function openQuiz(mid){
+  const m=modules.find(x=>x.id===mid);
+  document.getElementById('main').innerHTML=`<h2>Quiz: ${m.title}</h2><div id="quiz">${m.quiz.map((q,i)=>`<div class="card"><b>Q${i+1}. ${q.q}</b>${q.options.map((o,j)=>`<button class="quiz-opt" onclick="this.parentElement.querySelectorAll('.quiz-opt').forEach(b=>b.style.background='');this.style.background='#d1fae5';this.dataset.sel=${j}">${o}</button>`).join('')}</div>`).join('')}</div><button class="btn" onclick="submitQuiz('${mid}')">Submit quiz</button><div id="quizRes"></div>`;
+}
+async function submitQuiz(mid){
+  const cards=document.querySelectorAll('#quiz .card'); const answers=[...cards].map(c=>{const s=c.querySelector('[data-sel]');return s?+s.dataset.sel:-1;});
+  const d=await api('/api/quiz/submit',{method:'POST',body:JSON.stringify({moduleId:mid,answers})});
+  document.getElementById('quizRes').innerHTML=`<div class="card"><h3>Score: ${d.score}/${d.total} (${d.pct}%) — ${d.passed?'✅ Passed':'❌ Not yet passed (need '+70+'%)'}</h3>${d.results.map(r=>`<p>${r.ok?'✅':'❌'} ${r.question}<br><span class="muted">${r.explanation}</span></p>`).join('')}${d.certificate?'<p>🏆 Certificate issued for this module!</p>':''}</div>`;
+  progress=await api('/api/progress');
+}
+async function showTutor(){
+  document.getElementById('main').innerHTML=`<h2>AI Tutor 💬</h2><p class="muted">Ask anything about SEO, GEO or AEO — in English, Urdu or Roman Urdu. Live GPT is used only if the owner added an OpenAI key; otherwise answers come from the built-in knowledge base.</p>
+  <div id="chat" class="card" style="min-height:200px"><p><b>SearchGuru:</b> Assalam-o-Alaikum! I am your SEO teacher. Ask me e.g. "what is GEO?", "how do I do keyword research?" or "explain backlinks".</p></div>
+  <input id="tq" placeholder="Type your question..." onkeydown="if(event.key==='Enter')askTutor()"><button class="btn" onclick="askTutor()">Ask</button>
+  <p><button class="btn ghost" onclick="askTutor('Explain simply: what is SEO?')">Explain simply</button> <button class="btn ghost" onclick="askTutor('Quiz me on SEO')">Quiz me</button> <button class="btn ghost" onclick="askTutor('Give an example of GEO')">Give an example</button> <button class="btn ghost" onclick="askTutor('Make me a study plan')">Study plan</button></p>`;
+}
+async function askTutor(preset){
+  const q=preset||document.getElementById('tq').value; if(!q)return;
+  const chat=document.getElementById('chat'); chat.innerHTML+=`<p><b>You:</b> ${q}</p><p><i>Thinking…</i></p>`;
+  const d=await api('/api/tutor',{method:'POST',body:JSON.stringify({message:q})});
+  chat.innerHTML=chat.innerHTML.replace('<p><i>Thinking…</i></p>','')+`<p><b>SearchGuru (${d.source==='gpt'?'GPT':'knowledge base'}):</b> ${d.reply}</p>`;
+  const inp=document.getElementById('tq'); if(inp)inp.value='';
+}
+async function showPractice(){
+  await loadData();
+  document.getElementById('main').innerHTML=`<h2>Practice 🧠</h2>
+  <div class="card"><h3>Mock SEO Exam</h3><p>15 questions, 20 minutes, certificate at 70%+.</p><button class="btn" onclick="startExam()">Start mock exam</button><div id="exam"></div></div>
+  <div class="card"><h3>Flashcards</h3><p>Click a card to flip it.</p>${[['SEO','Search Engine Optimisation'],['GEO','Generative Engine Optimisation'],['AEO','Answer Engine Optimisation'],['E-E-A-T','Experience, Expertise, Authoritativeness, Trustworthiness'],['LCP','Largest Contentful Paint — loading speed metric']].map(c=>`<button class="quiz-opt" onclick="this.textContent=this.textContent.includes('—')?'${c[0]}':'${c[0]} — ${c[1]}'">${c[0]}</button>`).join('')}</div>
+  <div class="card"><h3>Your certificates</h3><div id="certs">Loading…</div></div>`;
+  const c=await api('/api/certificates'); document.getElementById('certs').innerHTML=c.certificates.length?c.certificates.map(x=>`<p>🏆 ${x.title} — ${new Date(x.at).toLocaleDateString()}</p>`).join(''):'No certificates yet — pass a module quiz after completing its lessons.';
+}
+let examQs=[];
+async function startExam(){
+  const d=await api('/api/exam'); examQs=d.questions;
+  document.getElementById('exam').innerHTML=`<p>Time limit: ${d.minutes} minutes · Pass mark: ${d.passMark}%</p>`+d.questions.map((q,i)=>`<div class="card"><b>Q${i+1}. ${q.q}</b> <span class="muted">(${q.module})</span>${q.options.map((o,j)=>`<button class="quiz-opt" onclick="this.parentElement.querySelectorAll('.quiz-opt').forEach(b=>b.style.background='');this.style.background='#d1fae5';this.dataset.sel=${j}">${o}</button>`).join('')}</div>`).join('')+`<button class="btn" onclick="submitExam()">Submit exam</button><div id="examRes"></div>`;
+}
+async function submitExam(){
+  const cards=document.querySelectorAll('#exam .card'); const answers=[...cards].map(c=>{const s=c.querySelector('[data-sel]');return s?+s.dataset.sel:-1;});
+  const d=await api('/api/exam/submit',{method:'POST',body:JSON.stringify({answers,questions:examQs})});
+  document.getElementById('examRes').innerHTML=`<div class="card"><h3>Exam: ${d.score}/${d.total} (${d.pct}%) — ${d.passed?'✅ Passed — certificate issued!':'❌ Not passed yet'}</h3></div>`;
+}
+const TOOLS=[
+ ['daily','Daily SEO Challenge','One new question + task every day, with points.'],
+ ['audit','Website Audit','Real audit with score, errors and a step-by-step fix plan.'],
+ ['keywords','Keyword Research','Keyword ideas with intent and estimated difficulty.'],
+ ['content','Content Writer','Titles, meta descriptions, blog outlines, FAQ + schema.'],
+ ['exam','Mock Exam','15 questions, 20-minute timer, certificate at 70%+.'],
+ ['projects','Real Projects','Rank a local bakery in Lahore in 30 days, and more.'],
+ ['competitor','Competitor Checker','Compare your site with 2 competitors, side by side.'],
+ ['local','Local SEO Pack','Google Business Profile checklist, local keywords, reviews.'],
+ ['leaderboard','Leaderboard','Your points and ranking from real activity.'],
+ ['weekly','Weekly Learning Plan','A plan generated from your progress.']];
+async function showTools(){
+  document.getElementById('main').innerHTML=`<h2>Tools 🛠️</h2><p class="muted">Tap a tool to open it in a full page.</p>`+TOOLS.map((t,i)=>`<div class="toolrow"><div><b>${i+1}. ${t[1]}</b><br><span class="muted">${t[2]}</span></div><button class="btn" onclick="openTool('${t[0]}')">Open tool</button></div>`).join('');
+}
+async function openTool(id){
+  const back=`<button class="btn ghost" onclick="showTools()">← All tools</button>`;
+  const main=document.getElementById('main');
+  if(id==='daily'){const d=await api('/api/daily');main.innerHTML=back+`<h2>Daily SEO Challenge</h2><div class="card"><b>${d.challenge.q}</b>${d.challenge.options.map((o,i)=>`<button class="quiz-opt" onclick="this.parentElement.querySelectorAll('.quiz-opt').forEach(b=>b.style.background='');this.style.background='#d1fae5';this.dataset.sel=${i}">${o}</button>`).join('')}<p><b>Task:</b> ${d.challenge.task}</p><button class="btn" onclick="alert('Correct answer: '+( ${d.challenge.answer}+1 )+'. You earn ${d.challenge.points} points for completing the task!')">Check answer</button></div>`;}
+  if(id==='audit'){main.innerHTML=back+`<h2>Website Audit</h2><div class="card"><input id="au" placeholder="https://example.com"><button class="btn" onclick="runAudit()">Analyze website</button><div id="ares"></div></div>`;}
+  if(id==='keywords'){main.innerHTML=back+`<h2>Keyword Research</h2><div class="card"><input id="kw" placeholder="Topic, e.g. local bakery SEO"><button class="btn" onclick="runKw()">Research keywords</button><div id="kwr"></div></div>`;}
+  if(id==='content'){main.innerHTML=back+`<h2>Content Writer</h2><div class="card"><input id="ct" placeholder="Topic, e.g. GEO for beginners"><button class="btn" onclick="runContent()">Generate outline</button><div id="ctr"></div></div>`;}
+  if(id==='exam'){main.innerHTML=back+`<h2>Mock Exam</h2><div class="card"><button class="btn" onclick="go('practice')">Go to Practice to start the exam</button></div>`;}
+  if(id==='projects'){const d=await api('/api/projects');main.innerHTML=back+`<h2>Real Projects</h2>`+d.projects.map(p=>`<div class="card"><h3>${p.title}</h3>${p.weeks.map(w=>`<p>• ${w}</p>`).join('')}</div>`).join('');}
+  if(id==='competitor'){main.innerHTML=back+`<h2>Competitor Checker</h2><div class="card"><input id="c1" placeholder="Your site URL"><input id="c2" placeholder="Competitor URL"><button class="btn" onclick="runComp()">Compare</button><div id="cr"></div><p class="muted">On-page signals only — backlink counts are not shown without a paid backlink API.</p></div>`;}
+  if(id==='local'){main.innerHTML=back+`<h2>Local SEO Pack</h2><div class="card"><h3>Google Business Profile checklist</h3><p>☐ Claim profile ☐ Complete name/address/phone/hours ☐ Add photos + categories ☐ Ask for reviews and reply ☐ Post weekly updates</p><h3>Local keywords</h3><p>Try: "[service] in Lahore", "[service] near me", "best [service] Lahore".</p><h3>Reviews guide</h3><p>Ask happy customers right after service, reply to every review within 24 hours, and never buy fake reviews.</p></div>`;}
+  if(id==='leaderboard'){const d=await api('/api/leaderboard');main.innerHTML=back+`<h2>Leaderboard</h2><div class="card">${d.leaderboard.length?d.leaderboard.map((r,i)=>`<p>${i+1}. <b>${r.name}</b> — ${r.points} points</p>`).join(''):'No activity yet — complete lessons and quizzes to earn points.'}<p class="muted">${d.note}</p></div>`;}
+  if(id==='weekly'){main.innerHTML=back+`<h2>Weekly Learning Plan</h2><div class="card"><p><b>Week plan for ${me.name} (${me.level}):</b></p><p>Day 1–2: ${nextLesson()}<br>Day 3: Take a module quiz<br>Day 4: Daily challenge + audit a real site<br>Day 5: Keyword research for your niche<br>Day 6: Write one optimised outline<br>Day 7: Mock exam practice</p><button class="btn" onclick="location.href='mailto:${me.email}?subject=SearchGuru AI — Weekly Learning Plan&body='+encodeURIComponent(document.querySelector('#main').innerText)">Email this plan to me</button></div>`;}
+}
+async function runAudit(){
+  const url=document.getElementById('au').value; document.getElementById('ares').innerHTML='<p>Analyzing…</p>';
+  const d=await api('/api/analyze',{method:'POST',body:JSON.stringify({url})});
+  document.getElementById('ares').innerHTML=d.ok?`<h3>Score: ${d.score}/100</h3><p class="muted">${d.summary}</p>${d.checks.map(c=>`<p>${c.ok?'✅':'❌'} <b>${c.name}:</b> ${c.detail}</p>`).join('')}<h3>Fix plan</h3>${d.fixes.map(f=>`<p>• [${f.priority}] ${f.fix}</p>`).join('')||'<p>No fixes needed.</p>'}`:`<p style="color:#b91c1c">${d.error}</p>`;
+}
+async function runKw(){const d=await api('/api/keywords',{method:'POST',body:JSON.stringify({topic:document.getElementById('kw').value})});document.getElementById('kwr').innerHTML=d.ideas.map(i=>`<p>• <b>${i.keyword}</b> — ${i.intent} · ${i.difficulty}</p>`).join('')+(d.gptNotes?`<p class="muted">GPT notes: ${d.gptNotes}</p>`:'');}
+async function runContent(){const d=await api('/api/content',{method:'POST',body:JSON.stringify({topic:document.getElementById('ct').value})});document.getElementById('ctr').innerHTML=`<h3>${d.title}</h3><p><b>Meta:</b> ${d.meta}</p><h3>Outline</h3>${d.outline.map(o=>`<p>• ${o}</p>`).join('')}<p><b>FAQ:</b> ${d.faq.join(' | ')}</p><p><b>Schema:</b> ${d.schema}</p>`+(d.gptDraft?`<p class="muted">${d.gptDraft}</p>`:'');}
+async function runComp(){const d=await api('/api/competitor',{method:'POST',body:JSON.stringify({urls:[document.getElementById('c1').value,document.getElementById('c2').value]})});document.getElementById('cr').innerHTML=d.results.map(r=>`<p><b>${r.url}</b><br>${r.ok?`Title: ${r.title||'(none)'} · H1: ${r.h1} · Words: ${r.words} · Schema: ${r.hasSchema?'yes':'no'}`:'Could not fetch: '+r.error}</p>`).join('');}
+async function showNotes(){
+  const d=await api('/api/notes');
+  document.getElementById('main').innerHTML=`<h2>My Notes 📝</h2><div class="card"><textarea id="nt" rows="3" placeholder="Write a note or bookmark..."></textarea><button class="btn" onclick="addNote()">Save note</button></div>`+(d.notes.map(n=>`<div class="card"><p>${n.text}</p><p class="muted">${new Date(n.at).toLocaleString()}</p><button class="btn ghost" onclick="delNote('${n.id}')">Delete</button></div>`).join('')||'<p class="muted">No notes yet.</p>');
+}
+async function addNote(){await api('/api/notes',{method:'POST',body:JSON.stringify({text:document.getElementById('nt').value})});showNotes();}
+async function delNote(id){await api('/api/notes/'+id,{method:'DELETE'});showNotes();}
+function showAdmin(){
+  if(adminToken){document.getElementById('adminNav').classList.remove('hidden');go('admin');return;}
+  const pin=prompt('Enter admin PIN (default 1234 — change ADMIN_PIN in .env):'); if(!pin)return;
+  api('/api/admin/unlock',{method:'POST',body:JSON.stringify({pin})}).then(d=>{if(d.error){alert(d.error);return;}adminToken=d.token;localStorage.setItem('sg_admin',adminToken);document.getElementById('adminNav').classList.remove('hidden');go('admin');});
+}
+async function showAdminPage(){
+  const d=await api('/api/admin/overview');
+  if(d.error){document.getElementById('main').innerHTML='<p>'+d.error+'</p>';return;}
+  document.getElementById('main').innerHTML=`<h2>Admin — Owner Control Center</h2>
+  <div class="card"><h3>Counts</h3><p>Users: ${d.counts.users} · Quiz attempts: ${d.counts.quizAttempts} · Certificates: ${d.counts.certificates} · Notes: ${d.counts.notes}</p></div>
+  <div class="card"><h3>Users — Registered accounts</h3>${d.users.map(u=>`<p>${u.name} — ${u.email} · ${u.level} · ${u.language}</p>`).join('')||'<p>No users yet.</p>'}</div>
+  <div class="card"><h3>Certificates</h3>${d.certificates.map(c=>`<p>🏆 ${c.title} — ${new Date(c.at).toLocaleDateString()}</p>`).join('')||'<p>None issued yet.</p>'}</div>
+  <div class="card"><h3>Control center</h3><input id="sTitle" value="${d.settings.appTitle}"><input id="sTag" value="${d.settings.tagline}"><label>Quiz pass mark %</label><input id="sQuiz" type="number" value="${d.settings.quizPassMark}"><label>Exam pass mark %</label><input id="sExam" type="number" value="${d.settings.examPassMark}"><button class="btn" onclick="saveSettings()">Save settings</button></div>
+  <div class="card"><h3>Daily challenge override</h3><input id="dDate" type="date"><input id="dQ" placeholder="Question"><input id="dOpts" placeholder="Options, comma separated"><input id="dAns" type="number" placeholder="Correct option index (0-based)"><input id="dTask" placeholder="Micro-task"><button class="btn" onclick="saveDaily()">Set daily challenge</button></div>
+  <div class="card"><h3>Content approvals</h3>${d.customLessons.map(l=>`<p>${l.title} — <b>${l.status}</b> <button class="btn ghost" onclick="approveLesson('${l.id}','approve')">Approve</button> <button class="btn ghost" onclick="approveLesson('${l.id}','reject')">Reject</button></p>`).join('')||'<p>No custom lessons pending.</p>'}
+  <input id="clTitle" placeholder="New lesson title"><textarea id="clContent" rows="2" placeholder="Lesson content"></textarea><button class="btn" onclick="addLesson()">Save lesson as pending</button></div>
+  <div class="card"><h3>Data manager</h3><button class="btn" onclick="downloadBackup()">Download full JSON backup</button> <button class="btn gold" onclick="testGpt()">Test GPT connection</button><div id="gptRes"></div> <button class="btn ghost" onclick="adminToken='';localStorage.removeItem('sg_admin');location.reload()">Lock Admin</button></div>`;
+}
+async function saveSettings(){await api('/api/admin/settings',{method:'POST',body:JSON.stringify({settings:{appTitle:document.getElementById('sTitle').value,tagline:document.getElementById('sTag').value,quizPassMark:+document.getElementById('sQuiz').value,examPassMark:+document.getElementById('sExam').value}})});alert('Settings saved.');}
+async function saveDaily(){await api('/api/admin/daily',{method:'POST',body:JSON.stringify({date:document.getElementById('dDate').value,q:document.getElementById('dQ').value,options:document.getElementById('dOpts').value.split(',').map(s=>s.trim()),answer:document.getElementById('dAns').value,task:document.getElementById('dTask').value})});alert('Daily challenge set.');}
+async function addLesson(){await api('/api/admin/lesson',{method:'POST',body:JSON.stringify({title:document.getElementById('clTitle').value,content:document.getElementById('clContent').value})});alert('Lesson saved as pending.');showAdminPage();}
+async function approveLesson(id,a){await api('/api/admin/lesson/'+id+'/'+a,{method:'POST'});showAdminPage();}
+async function downloadBackup(){const d=await api('/api/admin/backup');const b=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='searchguru-backup.json';a.click();}
+async function testGpt(){const d=await api('/api/admin/test-gpt',{method:'POST'});document.getElementById('gptRes').innerHTML='<p>'+(d.ok?'✅ GPT working ('+d.latencyMs+' ms): '+d.reply:'⚠️ '+d.message)+'</p>';}
+(async()=>{const s=await api('/api/settings');document.getElementById('tagline').textContent=s.settings.tagline||'';if(s.settings.announcement)document.getElementById('announce').textContent=s.settings.announcement;
+if(token){const d=await api('/api/auth/me');if(d.user){me=d.user;enter();}}})();
+</script></body></html>
