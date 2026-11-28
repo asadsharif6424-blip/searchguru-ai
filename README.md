@@ -2,7 +2,8 @@
 
 A standalone, deployable version of SearchGuru AI for Hostinger.
 Light theme: white background, emerald green + gold. Left sidebar tabs:
-Home, Learn, Tutor, Practice, Tools, Notes, Admin (PIN-gated, owner only).
+Home, Learn, Tutor, Practice, Tools, Notes (plus Admin, owner only, after
+an Admin login — see "Admin login" below).
 
 ## What is inside
 
@@ -36,10 +37,14 @@ Home, Learn, Tutor, Practice, Tools, Notes, Admin (PIN-gated, owner only).
   auth API is slow/down — the app falls back to guest mode. Accounts are
   stored in the database, passwords only as salted scrypt hashes, 30-day
   sessions. Logging out returns to the clean login/signup page with no menu.
-- **Admin (PIN-gated)** — Users / registered accounts, Certificates, Daily
-  challenge override, Content approvals (custom lessons saved as pending),
-  Control center (rename app, tagline, pass marks), Data manager (JSON backup,
-  GPT connection test), Lock.
+- **Admin (owner only, username + password)** — Users / registered accounts,
+  Certificates, Daily challenge override, Content approvals (custom lessons
+  saved as pending), Control center (rename app, tagline, pass marks),
+  Security & data (change the Admin ID and password), Data manager (JSON
+  backup, GPT connection test), Lock. There is NO Admin button anywhere in
+  the app — the owner opens the hidden login page directly at
+  `/admin-login` (see "Admin login" below). The old Admin PIN no longer
+  works anywhere.
 
 ## Stack
 
@@ -51,12 +56,36 @@ no database server needed). No build step.
 ```bash
 cd searchguru-hostinger
 npm install
-cp .env.example .env   # edit ADMIN_PIN, SESSION_SECRET, optionally OPENAI_API_KEY
+cp .env.example .env   # edit SESSION_SECRET, optionally OPENAI_API_KEY
 npm start
 # open http://localhost:3000
 ```
 
-Default admin PIN: `1234` (change `ADMIN_PIN` in `.env` before going live).
+## Admin login (owner only)
+
+- There is **no Admin button anywhere** in the app — not in the header, not
+  on the login/signup page, not in the sidebar. Visitors cannot see or reach
+  Admin from the app at all.
+- The owner logs in by opening the hidden page directly:
+  **https://searchguru.digitalpirmahal.com/admin-login**
+  (locally: http://localhost:3000/admin-login) and entering the **Admin ID
+  name + password**. The password is never written in this repo — it is
+  stored only as a scrypt salted hash (in `server.js` as the built-in
+  default, or in `data/db.json` settings after the owner changes it).
+- Default Admin ID: `asadsg-admin`. The owner was given the password
+  separately (it is NOT in this file, in `.env.example`, or in the code).
+- After 5 wrong tries, Admin login pauses for 5 minutes. A successful
+  login lasts up to 12 hours on that device.
+- **Change it:** once logged in, go to Admin → Security & data → enter the
+  current password, then set a new Admin ID and/or password. It is stored
+  server-side in `data/db.json` settings as a fresh scrypt salted hash.
+- **Overrides (optional env vars):** `ADMIN_USERNAME` and
+  `ADMIN_PASSWORD_HASH` (format `salt:hexhash`). If set, they override the
+  built-in / changed credentials, and changing credentials in the Admin
+  panel will be refused with a message to change the env vars instead.
+- The old Admin PIN is dead — no endpoint accepts a PIN, and the
+  `ADMIN_PIN` env var (if still set on Hostinger) is ignored. Remove it
+  from Hostinger → Environment variables when you next deploy.
 
 ## Hostinger deployment (searchguru.digitalpirmahal.com)
 
@@ -78,14 +107,18 @@ The subdomain **searchguru.digitalpirmahal.com** is already created in Hostinger
    - **Port:** leave Hostinger's default — the app reads `process.env.PORT`
    - **Root / entry file:** `server.js` (project root)
 4. **Environment variables** (Hostinger → Advanced → Environment variables):
-   - `ADMIN_PIN` — your admin PIN (e.g. `1234`, change it)
    - `SESSION_SECRET` — a long random string
    - `OPENAI_API_KEY` — optional, only if you want live GPT tutor replies
    - `OPENAI_MODEL` — optional, default `gpt-4o-mini`
+   - `ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH` — optional overrides for the
+     Admin login (see "Admin login" above). If not set, the built-in Admin
+     credentials are used. **Do NOT set `ADMIN_PIN`** — it is ignored now;
+     remove it if it is still there from the old deployment.
 5. Deploy. Open https://searchguru.digitalpirmahal.com — the login/signup page
    opens first, with NO menu. Log in, sign up, or tap "Continue as guest"
    (guest mode, no login needed) and the menu then appears. Log in / sign up
-   only if you want progress saved to an account. Unlock Admin with your PIN.
+   only if you want progress saved to an account. Admin login is only via
+   the hidden `/admin-login` page (see "Admin login" above).
 
 ## MySQL option (optional)
 
