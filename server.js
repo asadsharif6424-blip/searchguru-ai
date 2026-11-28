@@ -41,6 +41,10 @@ function authUser(req) {
   return db.users.find(u => u.id === s.userId) || null;
 }
 function requireAuth(req, res, next) { const u = authUser(req); if (!u) return res.status(401).json({ error: 'Please log in first.' }); req.user = u; next(); }
+// Guest mode: login is OPTIONAL. Endpoints that used to require auth now
+// accept an optional user; guests are graded / served without saving to the
+// shared database (their progress lives in their own browser, localStorage).
+function optionalAuth(req, res, next) { req.user = authUser(req) || null; next(); }
 function requireAdmin(req, res, next) {
   const t = req.headers['x-admin-token'];
   if (!t || !db.adminTokens.find(x => x.token === t && new Date(x.expires) > new Date())) return res.status(403).json({ error: 'Admin is locked. Unlock with the admin PIN.' });
@@ -51,9 +55,11 @@ const publicUser = u => ({ id: u.id, name: u.name, email: u.email, level: u.leve
 // ---------- auth ----------
 app.post('/api/auth/signup', (req, res) => {
   const { name, email, password, level, language } = req.body || {};
-  if (!name || !email || !password || password.length < 6) return res.status(400).json({ error: 'Name, a valid email and a password of at least 6 characters are required.' });
-  const em = String(email).toLowerCase().trim();
-  if (db.users.find(u => u.email === em)) return res.status(400).json({ error: 'An account with this email already exists. Please log in.' });
+  if (!name || !String(name).trim()) return res.status(400).json({ error: 'Please enter your full name.' });
+  const em = String(email || '').toLowerCase().trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return res.status(400).json({ error: 'Please enter a valid email address, e.g. name@example.com.' });
+  if (!password || password.length < 6) return res.status(400).json({ error: 'Password is too weak: use at least 6 characters.' });
+  if (db.users.find(u => u.email === em)) return res.status(400).json({ error: 'An account with this email already exists. Please log in instead — or use "Continue as guest" to browse without an account.' });
   const salt = newSalt();
   const user = { id: 'u' + Date.now(), name: String(name).trim(), email: em, salt, hash: hashPw(password, salt), level: level || 'Beginner', language: language || 'English', createdAt: new Date().toISOString(), lastLogin: new Date().toISOString() };
   db.users.push(user);
@@ -63,8 +69,10 @@ app.post('/api/auth/signup', (req, res) => {
 });
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Please enter both your email and password.' });
   const u = db.users.find(x => x.email === String(email || '').toLowerCase().trim());
-  if (!u || hashPw(password || '', u.salt) !== u.hash) return res.status(401).json({ error: 'Email or password is incorrect.' });
+  if (!u) return res.status(401).json({ error: 'No account found for this email. Please sign up first — or use "Continue as guest" to browse without an account.' });
+  if (hashPw(password || '', u.salt) !== u.hash) return res.status(401).json({ error: 'Wrong password for this email. Please try again, or sign up with a different email.' });
   u.lastLogin = new Date().toISOString();
   const sess = { token: token(), userId: u.id, expires: new Date(Date.now() + 30 * 864e5).toISOString() };
   db.sessions.push(sess); saveDb(db);
@@ -76,34 +84,36 @@ app.get('/api/auth/me', (req, res) => { const u = authUser(req); res.json({ user
 // ---------- learning ----------
 app.get('/api/settings', (req, res) => res.json({ settings: db.settings, gptEnabled: !!OPENAI_API_KEY }));
 app.get('/api/modules', (req, res) => res.json({ modules: modules.map(m => ({ id: m.id, title: m.title, level: m.level, description: m.description, lessons: m.lessons, quizCount: m.quiz.length })) }));
-app.get('/api/progress', requireAuth, (req, res) => {
+app.get('/api/progress', optionalAuth, (req, res) => {
+  if (!req.user) return res.json({ completed: [], quizAttempts: [], points: 0, guest: true });
   const p = db.progress.filter(x => x.userId === req.user.id);
   const q = db.quizAttempts.filter(x => x.userId === req.user.id);
   res.json({ completed: p.map(x => x.lessonId), quizAttempts: q, points: q.reduce((s, x) => s + (x.score || 0), 0) + p.length * 5 });
 });
-app.post('/api/progress/complete', requireAuth, (req, res) => {
+app.post('/api/progress/complete', optionalAuth, (req, res) => {
   const { lessonId } = req.body || {};
   if (!lessonId) return res.status(400).json({ error: 'lessonId required' });
+  if (!req.user) return res.json({ ok: true, guest: true });
   if (!db.progress.find(x => x.userId === req.user.id && x.lessonId === lessonId)) { db.progress.push({ userId: req.user.id, lessonId, at: new Date().toISOString() }); saveDb(db); }
   res.json({ ok: true });
 });
-app.post('/api/quiz/submit', requireAuth, (req, res) => {
+app.post('/api/quiz/submit', optionalAuth, (req, res) => {
   const { moduleId, answers } = req.body || {};
   const m = modules.find(x => x.id === moduleId); if (!m) return res.status(404).json({ error: 'Module not found' });
   let score = 0; const results = m.quiz.map((q, i) => { const ok = answers && answers[i] === q.answer; if (ok) score++; return { question: q.q, correct: q.answer, chosen: answers ? answers[i] : null, ok, explanation: q.explanation }; });
   const pct = Math.round(score / m.quiz.length * 100);
   const passed = pct >= (db.settings.quizPassMark || 70);
+  if (!req.user) return res.json({ score, total: m.quiz.length, pct, passed, results, guest: true, certificate: null });
   const attempt = { id: 'q' + Date.now(), userId: req.user.id, moduleId, score, total: m.quiz.length, pct, passed, at: new Date().toISOString() };
   db.quizAttempts.push(attempt);
   if (passed && db.progress.filter(x => x.userId === req.user.id).length >= 5) {
-    // certificate: all lessons of this module completed + quiz passed
     const done = m.lessons.every(l => db.progress.find(x => x.userId === req.user.id && x.lessonId === l.id));
     if (done && !db.certificates.find(c => c.userId === req.user.id && c.moduleId === moduleId)) db.certificates.push({ id: 'c' + Date.now(), userId: req.user.id, moduleId, title: m.title, at: new Date().toISOString() });
   }
   saveDb(db);
   res.json({ score, total: m.quiz.length, pct, passed, results, certificate: db.certificates.find(c => c.userId === req.user.id && c.moduleId === moduleId) || null });
 });
-app.get('/api/certificates', requireAuth, (req, res) => res.json({ certificates: db.certificates.filter(c => c.userId === req.user.id) }));
+app.get('/api/certificates', optionalAuth, (req, res) => res.json({ certificates: req.user ? db.certificates.filter(c => c.userId === req.user.id) : [], guest: !req.user }));
 
 // ---------- tutor ----------
 const KB = [
@@ -226,7 +236,7 @@ app.get('/api/exam', (req, res) => {
   res.json({ minutes: db.settings.examMinutes || 20, passMark: db.settings.examPassMark || 70, questions: picked.map(q => ({ q: q.q, options: q.options, module: q.module })) });
   // answers are checked server-side on submit using the stored bank order — see /api/exam/submit
 });
-app.post('/api/exam/submit', requireAuth, (req, res) => {
+app.post('/api/exam/submit', optionalAuth, (req, res) => {
   const { answers, questions } = req.body || {};
   // questions sent back by the client contain only q/options; match by question text
   const all = modules.flatMap(m => m.quiz);
@@ -234,15 +244,16 @@ app.post('/api/exam/submit', requireAuth, (req, res) => {
   (questions || []).forEach((qq, i) => { const bank = all.find(b => b.q === qq.q); if (bank && answers && answers[i] === bank.answer) score++; });
   const pct = total ? Math.round(score / total * 100) : 0;
   const passed = pct >= (db.settings.examPassMark || 70);
+  if (!req.user) return res.json({ score, total, pct, passed, certificate: passed, guest: true });
   const attempt = { id: 'e' + Date.now(), userId: req.user.id, type: 'exam', score, total, pct, passed, at: new Date().toISOString() };
   db.quizAttempts.push(attempt);
   if (passed) db.certificates.push({ id: 'c' + Date.now(), userId: req.user.id, moduleId: 'mock-exam', title: 'SearchGuru AI Mock SEO Exam', at: new Date().toISOString() });
   saveDb(db);
   res.json({ score, total, pct, passed, certificate: passed });
 });
-app.get('/api/notes', requireAuth, (req, res) => res.json({ notes: db.notes.filter(n => n.userId === req.user.id) }));
-app.post('/api/notes', requireAuth, (req, res) => { const n = { id: 'n' + Date.now(), userId: req.user.id, text: String(req.body.text || '').slice(0, 5000), at: new Date().toISOString() }; db.notes.push(n); saveDb(db); res.json({ note: n }); });
-app.delete('/api/notes/:id', requireAuth, (req, res) => { db.notes = db.notes.filter(n => !(n.id === req.params.id && n.userId === req.user.id)); saveDb(db); res.json({ ok: true }); });
+app.get('/api/notes', optionalAuth, (req, res) => res.json({ notes: req.user ? db.notes.filter(n => n.userId === req.user.id) : [], guest: !req.user }));
+app.post('/api/notes', optionalAuth, (req, res) => { if (!req.user) return res.json({ note: { id: 'n' + Date.now(), text: String(req.body.text || '').slice(0, 5000), at: new Date().toISOString() }, guest: true }); const n = { id: 'n' + Date.now(), userId: req.user.id, text: String(req.body.text || '').slice(0, 5000), at: new Date().toISOString() }; db.notes.push(n); saveDb(db); res.json({ note: n }); });
+app.delete('/api/notes/:id', optionalAuth, (req, res) => { if (!req.user) return res.json({ ok: true, guest: true }); db.notes = db.notes.filter(n => !(n.id === req.params.id && n.userId === req.user.id)); saveDb(db); res.json({ ok: true }); });
 app.get('/api/leaderboard', (req, res) => {
   const pts = {};
   db.quizAttempts.forEach(a => { pts[a.userId] = (pts[a.userId] || 0) + (a.score || 0); });
