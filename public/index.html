@@ -72,6 +72,7 @@ html,body{overflow-x:hidden}
   <div class="glass-accent"></div>
   <div class="brand"><b>SearchGuru <span>AI</span></b><p class="muted">Learn SEO, GEO &amp; AEO — from zero to professional.</p></div>
   <h2>Admin login</h2><p class="muted sub">Owner only. This page is not linked anywhere in the app — open <b>/admin-login</b> directly in your browser. After 5 wrong tries, admin login pauses for 5 minutes.</p>
+  <p class="sub"><b>Enter your Admin ID name in the first box and your Admin password in the second box below, then tap “Log in as Admin”.</b></p>
   <label class="field-label" for="adUser">Admin ID name</label>
   <input id="adUser" placeholder="Admin ID name" autocomplete="username">
   <label class="field-label" for="adPass">Admin password</label>
@@ -79,6 +80,11 @@ html,body{overflow-x:hidden}
   <button class="btn btn-grad" id="adminLoginBtn" onclick="doAdminLogin()">Log in as Admin</button>
   <p id="adminErr" class="err"></p>
 </div>
+<script>
+// Show the Admin login form immediately on /admin-login, before the main
+// script runs — so the regular user login form never flashes first.
+if(location.pathname==='/admin-login'){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.remove('hidden');}
+</script>
 <div id="app" class="hidden">
 <nav>
   <button class="active" onclick="go('home',this)">🏠 <span>Home</span></button>
@@ -123,7 +129,11 @@ async function doAdminLogin(){
     if(d.error){document.getElementById('adminErr').textContent=d.error;return;}
     if(!d.token){document.getElementById('adminErr').textContent='Admin login did not return a session. Please try again.';return;}
     adminToken=d.token; localStorage.setItem('sg_admin',adminToken);
-    document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');loadData().then(()=>go('admin'));
+    document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');
+    // Admin is now signed in: never show the "Log in / Sign up" button again.
+    document.getElementById('userInfo').textContent='Admin — '+(d.username||'admin');document.getElementById('userInfo').title='Admin — '+(d.username||'admin');
+    document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden');
+    loadData().then(()=>go('admin'));
   }finally{btn.disabled=false; btn.textContent='Log in as Admin';}
 }
 async function doAuth(){
@@ -145,7 +155,7 @@ async function doAuth(){
     enter();
   }finally{btn.disabled=false; btn.textContent='Continue';}
 }
-async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');hideApp();document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');document.getElementById('userInfo').textContent='';document.getElementById('userInfo').title='';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden');}
+async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;localStorage.removeItem('sg_token');adminToken='';localStorage.removeItem('sg_admin');document.getElementById('adminNav').classList.add('hidden');hideApp();document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');document.getElementById('userInfo').textContent='';document.getElementById('userInfo').title='';document.getElementById('authNavBtns').classList.remove('hidden');document.getElementById('logoutBtn').classList.add('hidden');}
 function enter(){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');showApp();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('userInfo').title=me.name+' — '+me.email;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden'); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('home'));}
 function go(tab,el){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active')); if(el)el.classList.add('active'); ({home:showHome,learn:showLearn,tutor:showTutor,practice:showPractice,tools:showTools,notes:showNotes,admin:showAdminPage}[tab]||showHome)();}
 async function loadData(){const m=await api('/api/modules');modules=m.modules||[]; if(me){const pr=await api('/api/progress'); if(!pr.error)progress=pr;}}
@@ -265,6 +275,7 @@ async function delNote(id){await api('/api/notes/'+id,{method:'DELETE'}); showNo
 async function showAdminPage(){
   const d=await api('/api/admin/overview');
   if(d.error){document.getElementById('main').innerHTML='<p>'+d.error+'</p>';return;}
+  if(d.adminUsername){document.getElementById('userInfo').textContent='Admin — '+d.adminUsername;document.getElementById('userInfo').title='Admin — '+d.adminUsername;document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden');}
   document.getElementById('main').innerHTML=`<h2>Admin — Owner Control Center</h2>
   <div class="card"><h3>Counts</h3><p>Users: ${d.counts.users} · Quiz attempts: ${d.counts.quizAttempts} · Certificates: ${d.counts.certificates} · Notes: ${d.counts.notes}</p></div>
   <div class="card"><h3>Users — Registered accounts</h3>${d.users.map(u=>`<p>${u.name} — ${u.email} · ${u.level} · ${u.language}</p>`).join('')||'<p>No users yet.</p>'}</div>
@@ -288,16 +299,17 @@ async function approveLesson(id,a){await api('/api/admin/lesson/'+id+'/'+a,{meth
 async function downloadBackup(){const d=await api('/api/admin/backup');const b=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='searchguru-backup.json';a.click();}
 async function testGpt(){const d=await api('/api/admin/test-gpt',{method:'POST'});document.getElementById('gptRes').innerHTML='<p>'+(d.ok?'✅ GPT working ('+d.latencyMs+' ms): '+d.reply:'⚠️ '+d.message)+'</p>';}
 (async()=>{
-  // Login is required: the auth page is the entry screen. The app is shown
-  // only after a successful login or signup (or an Admin login at /admin-login).
-  try{const s=await api('/api/settings'); if(s.settings){document.getElementById('tagline').textContent=s.settings.tagline||''; if(s.settings.announcement)document.getElementById('announce').textContent=s.settings.announcement;}}catch{}
   // Hidden owner-only route: /admin-login shows the Admin login form and
-  // nothing else. It is not linked anywhere in the app.
+  // nothing else. It is not linked anywhere in the app. Check this FIRST,
+  // before any settings fetch, so the regular login form never flashes.
   if(location.pathname==='/admin-login'){
-    if(adminToken){document.getElementById('auth').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');loadData().then(()=>go('admin'));}
+    if(adminToken){document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');showApp();document.getElementById('adminNav').classList.remove('hidden');document.getElementById('userInfo').textContent='Admin — Owner';document.getElementById('userInfo').title='Admin — Owner';document.getElementById('authNavBtns').classList.add('hidden');document.getElementById('logoutBtn').classList.remove('hidden');loadData().then(()=>go('admin'));}
     else showAdminLogin();
     return;
   }
+  // Login is required: the auth page is the entry screen. The app is shown
+  // only after a successful login or signup (or an Admin login at /admin-login).
+  try{const s=await api('/api/settings'); if(s.settings){document.getElementById('tagline').textContent=s.settings.tagline||''; if(s.settings.announcement)document.getElementById('announce').textContent=s.settings.announcement;}}catch{}
   if(token){try{const d=await api('/api/auth/me'); if(d.user){me=d.user;enter();return;}}catch{}}
   // No valid session: stay on the login/signup page.
   hideApp();document.getElementById('adminLogin').classList.add('hidden');document.getElementById('auth').classList.remove('hidden');
