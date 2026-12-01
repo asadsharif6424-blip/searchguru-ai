@@ -5,6 +5,14 @@ Light theme: white background, emerald green + gold. Left sidebar tabs:
 Home, Learn, Tutor, Practice, Tools, Notes (plus Admin, owner only, after
 an Admin login — see "Admin login" below).
 
+## Stage 1 — SaaS dashboard, specialist tutor, new tools (2026-12-01)
+
+- **New sidebar:** Dashboard, AI Tutor, Learning Paths, Practice Lab, SEO Tools, GEO Tools, AEO Tools, My Projects, Notes, Achievements, Settings — plus a **light/dark theme toggle** (light white + emerald + gold stays the default).
+- **AI Tutor:** one tutor with **8 specialists** (SEO, Technical SEO, Keyword Research, Content SEO, GEO, AEO, Website Audit, SEO Strategy) — the reply names the specialist and lists sources (verified / lesson / suggestion). Answers are right-sized (short for simple questions, full only for hard ones), handle typos and Roman Urdu, and end with a next step: a real lesson + one task under 15 minutes. Vague questions get one clarifying question with 3 quick options. Chat history, new/delete chat, copy and regenerate are in the browser (localStorage). Works from the knowledge base by default; live GPT only if `OPENAI_API_KEY` is set.
+- **New tools (all real measured analysis, nothing invented):** Meta Tag Analyzer, Keyword Density Checker, Heading Analyzer, Broken Link Checker, Sitemap Analyzer, Robots.txt Analyzer, Schema Markup Validator, Canonical URL Checker, Internal Link Analyzer, Content Optimizer, Page Speed Analysis (server fetch timing — explicitly NOT Core Web Vitals); GEO tools: Brand Mention Analysis, Entity Optimization, Citation Analysis, AI Search Content Recommendations; AEO tools: Question-Based Keyword Research (no invented volumes), Answer Optimization Checker, FAQ Analysis, Structured Data Recommendations, Featured Snippet Analysis. Every tool result shows severity, explanation and a fix, and can be downloaded as JSON or printed.
+- **Security:** 60 requests/minute per IP on `/api/*` (429 when exceeded), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` headers.
+- **Not included (honest limits):** SERP analysis — no honest free data source, so it is left out rather than faked. True token streaming for tutor replies. Email verification / password reset (needs an email service).
+
 ## What is inside
 
 - **7 modules / 42 lessons** — SEO Fundamentals, Technical SEO, On-Page SEO,
