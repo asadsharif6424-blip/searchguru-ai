@@ -26,11 +26,19 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
 
 const app = express();
+// Wrap async route handlers so a thrown error returns 500 JSON instead of
+// crashing the Node process (Express 4 does not catch async rejections).
+const _ah = fn => (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };
+['get', 'post', 'patch', 'delete', 'put'].forEach(m => {
+  const _orig = app[m].bind(app);
+  app[m] = (path, ...handlers) => _orig(path, ...handlers.map(f => (typeof f === 'function' && f.constructor.name === 'AsyncFunction') ? _ah(f) : f));
+});
+process.on('unhandledRejection', e => console.error('Unhandled rejection (process kept alive):', (e && e.stack) || e));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------- security headers + rate limiting (Stage 1) ----------
-app.set('trust proxy', true);
+app.set('trust proxy', 1); // exactly 1 hop (Hostinger's proxy); X-Forwarded-For can no longer be freely spoofed
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -55,14 +63,40 @@ app.use('/api/', (req, res, next) => {
 const DB_FILE = path.join(__dirname, 'data', 'db.json');
 function defaultDb() {
   return { users: [], sessions: [], progress: [], quizAttempts: [], notes: [],
-    certificates: [], customLessons: [], dailyOverrides: [], conversations: [], tokenUsage: [], settings: { appTitle: 'SearchGuru AI', tagline: 'Learn SEO, GEO & AEO — from zero to professional.', announcement: '', quizPassMark: 70, examPassMark: 70, examMinutes: 20, dailyPoints: 20 },
+    certificates: [], customLessons: [], dailyOverrides: [], conversations: [], tokenUsage: [],
+    reports: [], projects: [], notifications: [], dailyCompletions: [],
+    settings: { appTitle: 'SearchGuru AI', tagline: 'Learn SEO, GEO & AEO — from zero to professional.', announcement: '', quizPassMark: 70, examPassMark: 70, examMinutes: 20, dailyPoints: 20 },
     adminTokens: [] };
 }
-function loadDb() {
-  try { return Object.assign(defaultDb(), JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); }
-  catch { const d = defaultDb(); saveDb(d); return d; }
+const _DB_COLLECTIONS = ['users', 'sessions', 'progress', 'quizAttempts', 'notes', 'certificates', 'customLessons', 'dailyOverrides', 'conversations', 'tokenUsage', 'adminTokens', 'reports', 'projects', 'notifications', 'dailyCompletions'];
+function ensureCollections(d) {
+  for (const k of _DB_COLLECTIONS) if (!Array.isArray(d[k])) d[k] = [];
+  if (!d.settings || typeof d.settings !== 'object') d.settings = defaultDb().settings;
+  else d.settings = Object.assign(defaultDb().settings, d.settings);
+  return d;
 }
-function saveDb(db) { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2)); }
+// NOTE: data/db.json is wiped on every Hostinger redeploy (live limitation —
+// not fixed here; there is no database migration in this change). Durability
+// here only covers crash/corruption of the local file: atomic writes + .bak.
+function loadDb() {
+  if (!fs.existsSync(DB_FILE)) return defaultDb(); // first run: no database yet
+  try { return ensureCollections(Object.assign(defaultDb(), JSON.parse(fs.readFileSync(DB_FILE, 'utf8')))); }
+  catch (e) {
+    console.error('ERROR: data/db.json could not be read/parsed (' + (e && e.message) + '). Trying db.json.bak …');
+    try { const d = ensureCollections(Object.assign(defaultDb(), JSON.parse(fs.readFileSync(DB_FILE + '.bak', 'utf8')))); console.error('Recovered data from db.json.bak.'); return d; }
+    catch (e2) {
+      console.error('ERROR: db.json.bak also unreadable/corrupt (' + (e2 && e2.message) + '). Starting with an EMPTY database — the corrupt files were NOT overwritten, recover them manually.');
+      return defaultDb();
+    }
+  }
+}
+function saveDb(db) {
+  fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  try { if (fs.existsSync(DB_FILE)) fs.copyFileSync(DB_FILE, DB_FILE + '.bak'); } catch {}
+  fs.renameSync(tmp, DB_FILE); // atomic replace
+}
 let db = loadDb();
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
 const newSalt = () => crypto.randomBytes(16).toString('hex');
@@ -115,6 +149,78 @@ function adminLockInfo(req) {
   return { key, a };
 }
 const publicUser = u => ({ id: u.id, name: u.name, email: u.email, level: u.level, language: u.language, createdAt: u.createdAt });
+const uid = p => p + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+// --- shared helpers (backend Phase 2-6) ---
+function verifyUserPassword(pw, u) {
+  if (!pw || !u || !u.hash || !u.salt) return false;
+  try { return crypto.timingSafeEqual(Buffer.from(hashPw(pw, u.salt), 'hex'), Buffer.from(u.hash, 'hex')); }
+  catch { return false; }
+}
+function deleteUserRows(userId) {
+  db.users = db.users.filter(u => u.id !== userId);
+  db.sessions = db.sessions.filter(x => x.userId !== userId);
+  db.progress = db.progress.filter(x => x.userId !== userId);
+  db.quizAttempts = db.quizAttempts.filter(x => x.userId !== userId);
+  db.notes = (db.notes || []).filter(x => x.userId !== userId);
+  db.certificates = (db.certificates || []).filter(x => x.userId !== userId);
+  db.conversations = (db.conversations || []).filter(x => x.userId !== userId);
+  db.reports = (db.reports || []).filter(x => x.userId !== userId);
+  db.projects = (db.projects || []).filter(x => x.userId !== userId);
+  db.dailyCompletions = (db.dailyCompletions || []).filter(x => x.userId !== userId);
+  db.notifications = (db.notifications || []).filter(x => x.userId !== userId);
+  db.tokenUsage = (db.tokenUsage || []).filter(x => x.userId !== userId);
+}
+// Points (H2): best-score counting, never sum of re-takes.
+// 5 per completed lesson + best quiz score once per module + best exam score
+// once + dailyPoints per correct daily completion. Tiers: Beginner 0+,
+// Learner 100+, Achiever 200+, SEO Pro 300+. Honest single-pass max ≈ 260
+// (42x5 lessons = 210 + 7 quizzes x5 = 35 + exam 15) + daily accrual.
+function computePoints(userId) {
+  const lessons = new Set(db.progress.filter(x => x.userId === userId).map(x => x.lessonId));
+  let pts = lessons.size * 5;
+  const best = {};
+  db.quizAttempts.filter(x => x.userId === userId && x.type !== 'exam' && x.moduleId)
+    .forEach(a => { best[a.moduleId] = Math.max(best[a.moduleId] || 0, a.score || 0); });
+  pts += Object.values(best).reduce((s, v) => s + v, 0);
+  pts += Math.max(0, ...db.quizAttempts.filter(x => x.userId === userId && x.type === 'exam').map(a => a.score || 0));
+  pts += (db.dailyCompletions || []).filter(x => x.userId === userId && x.correct).length * (db.settings.dailyPoints || 20);
+  return pts;
+}
+function tierFor(p) { return p >= 300 ? 'SEO Pro' : p >= 200 ? 'Achiever' : p >= 100 ? 'Learner' : 'Beginner'; }
+function notifyUser(userId, kind, text) {
+  if (!Array.isArray(db.notifications)) db.notifications = [];
+  db.notifications.push({ id: uid('nt'), userId, kind, text, at: new Date().toISOString(), read: false });
+}
+const REPORT_TYPES = ['seo-audit', 'keyword', 'technical', 'geo', 'aeo', 'content', 'competitor'];
+function createReport(userId, f) {
+  if (!Array.isArray(db.reports)) db.reports = [];
+  let results = (f.results === undefined ? null : f.results);
+  try {
+    if (results && Buffer.byteLength(JSON.stringify(results), 'utf8') > 200 * 1024)
+      results = { truncated: true, note: 'Results exceeded 200 KB and were stored in truncated form.' };
+  } catch { results = { truncated: true, note: 'Results could not be stored.' }; }
+  const r = { id: uid('r'), userId, type: f.type, tool: f.tool || f.type, title: String(f.title || f.type),
+    url: f.url || null, topic: f.topic || null, score: (f.score === undefined ? null : f.score),
+    summary: f.summary || '', results, createdAt: new Date().toISOString(),
+    projectId: f.projectId || null, resolvedIssues: [], previousScore: (f.previousScore === undefined ? null : f.previousScore) };
+  db.reports.push(r); saveDb(db); return r;
+}
+// De-duplicated certificate issue (quiz + exam share this). Returns {cert, created}.
+function issueCertificate(userId, moduleId, title) {
+  const ex = db.certificates.find(c => c.userId === userId && c.moduleId === moduleId);
+  if (ex) return { cert: ex, created: false };
+  const c = { id: uid('c'), userId, moduleId, title, at: new Date().toISOString() };
+  db.certificates.push(c);
+  notifyUser(userId, 'certificate', 'Certificate earned: ' + title);
+  return { cert: c, created: true };
+}
+const PUBLIC_SETTINGS_KEYS = ['appTitle', 'tagline', 'announcement', 'quizPassMark', 'examPassMark', 'examMinutes', 'dailyPoints'];
+const ADMIN_SETTINGS_KEYS = ['appTitle', 'tagline', 'announcement', 'quizPassMark', 'examPassMark', 'examMinutes', 'dailyPoints'];
+function publicSettings() { const o = {}; for (const k of PUBLIC_SETTINGS_KEYS) o[k] = db.settings[k]; return o; }
+function escHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function csvCell(v) { const s = String(v == null ? '' : v).replace(/\r?\n/g, ' '); return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+// One-time exam tokens (in-memory only; issued by GET /api/exam, consumed by POST /api/exam/submit).
+const examTokens = new Map();
 
 // ---------- auth ----------
 app.post('/api/auth/signup', (req, res) => {
@@ -136,7 +242,7 @@ app.post('/api/auth/login', (req, res) => {
   if (!email || !password) return res.status(400).json({ error: 'Please enter both your email and password.' });
   const u = db.users.find(x => x.email === String(email || '').toLowerCase().trim());
   if (!u) return res.status(401).json({ error: 'No account found for this email. Please sign up first.' });
-  if (hashPw(password || '', u.salt) !== u.hash) return res.status(401).json({ error: 'Wrong password for this email. Please try again, or sign up with a different email.' });
+  if (!verifyUserPassword(password || '', u)) return res.status(401).json({ error: 'Wrong password for this email. Please try again, or sign up with a different email.' });
   u.lastLogin = new Date().toISOString();
   const sess = { token: token(), userId: u.id, expires: new Date(Date.now() + 30 * 864e5).toISOString() };
   db.sessions.push(sess); saveDb(db);
@@ -144,20 +250,73 @@ app.post('/api/auth/login', (req, res) => {
 });
 app.post('/api/auth/logout', (req, res) => { const t = (req.headers.authorization || '').replace('Bearer ', ''); db.sessions = db.sessions.filter(s => s.token !== t); saveDb(db); res.json({ ok: true }); });
 app.get('/api/auth/me', (req, res) => { const u = authUser(req); res.json({ user: u ? publicUser(u) : null }); });
+// Change password: current password required, new password min 8 chars.
+app.post('/api/auth/change-password', requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!verifyUserPassword(currentPassword || '', req.user)) return res.status(401).json({ error: 'Current password is wrong.' });
+  if (!newPassword || String(newPassword).length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+  const salt = newSalt(); req.user.salt = salt; req.user.hash = hashPw(newPassword, salt); saveDb(db);
+  res.json({ ok: true });
+});
+// Edit profile. Language is English or Roman Urdu only — Urdu (script) is
+// deliberately NOT offered: the tutor cannot answer Urdu-script questions.
+app.patch('/api/auth/profile', requireAuth, (req, res) => {
+  const { name, level, language } = req.body || {};
+  if (name !== undefined) { if (!String(name).trim()) return res.status(400).json({ error: 'Name cannot be empty.' }); req.user.name = String(name).trim(); }
+  if (level !== undefined) { if (!['Beginner', 'Intermediate', 'Advanced'].includes(level)) return res.status(400).json({ error: 'Level must be Beginner, Intermediate or Advanced.' }); req.user.level = level; }
+  if (language !== undefined) { if (!['English', 'Roman Urdu'].includes(language)) return res.status(400).json({ error: 'Language must be English or Roman Urdu.' }); req.user.language = language; }
+  saveDb(db); res.json({ user: publicUser(req.user) });
+});
+// Export own data (JSON).
+app.get('/api/auth/export', requireAuth, (req, res) => {
+  const id = req.user.id;
+  res.json({ user: publicUser(req.user),
+    progress: db.progress.filter(x => x.userId === id), quizAttempts: db.quizAttempts.filter(x => x.userId === id),
+    certificates: db.certificates.filter(x => x.userId === id), notes: (db.notes || []).filter(x => x.userId === id),
+    conversations: (db.conversations || []).filter(x => x.userId === id), reports: (db.reports || []).filter(x => x.userId === id),
+    projects: (db.projects || []).filter(x => x.userId === id), dailyCompletions: (db.dailyCompletions || []).filter(x => x.userId === id),
+    notifications: (db.notifications || []).filter(x => x.userId === id) });
+});
+// Log out everywhere: delete all sessions for this user.
+app.post('/api/auth/logout-all', requireAuth, (req, res) => {
+  db.sessions = db.sessions.filter(x => x.userId !== req.user.id); saveDb(db); res.json({ ok: true });
+});
+// Delete own account + all own rows (password required).
+app.delete('/api/auth/account', requireAuth, (req, res) => {
+  const { password } = req.body || {};
+  if (!verifyUserPassword(password || '', req.user)) return res.status(401).json({ error: 'Password is wrong — account was not deleted.' });
+  deleteUserRows(req.user.id); saveDb(db); res.json({ ok: true });
+});
 
 // ---------- learning ----------
-app.get('/api/settings', (req, res) => res.json({ settings: db.settings, gptEnabled: !!OPENAI_API_KEY }));
-app.get('/api/modules', requireAuth, (req, res) => res.json({ modules: modules.map(m => ({ id: m.id, title: m.title, level: m.level, description: m.description, lessons: m.lessons, quizCount: m.quiz.length })) }));
+app.get('/api/settings', (req, res) => res.json({ settings: publicSettings(), gptEnabled: !!OPENAI_API_KEY })); // allow-listed only — never adminUsername/adminSalt/adminHash
+app.get('/api/modules', requireAuth, (req, res) => {
+  const approved = (db.customLessons || []).filter(l => l.status === 'approved');
+  res.json({ modules: modules.map(m => ({ id: m.id, title: m.title, level: m.level, description: m.description,
+    lessons: [...m.lessons, ...approved.filter(l => l.moduleId === m.id).map(l => ({ id: l.id, title: l.title, content: l.content || '', keyPoints: ['Custom lesson approved by the owner.'], assignment: 'Apply this lesson on a real page and measure the result.' }))],
+    quizCount: m.quiz.length })) });
+});
 app.get('/api/progress', requireAuth, (req, res) => {
   const p = db.progress.filter(x => x.userId === req.user.id);
   const q = db.quizAttempts.filter(x => x.userId === req.user.id);
-  res.json({ completed: p.map(x => x.lessonId), quizAttempts: q, points: q.reduce((s, x) => s + (x.score || 0), 0) + p.length * 5 });
+  const points = computePoints(req.user.id);
+  // quizAttempts = legacy field (ALL rows incl. exam, kept for the current
+  // frontend). examAttempts = exam rows only; quizOnlyAttempts = quiz rows only.
+  res.json({ completed: p.map(x => x.lessonId), quizAttempts: q, quizOnlyAttempts: q.filter(x => x.type !== 'exam'), examAttempts: q.filter(x => x.type === 'exam'), points, tier: tierFor(points) });
 });
 app.post('/api/progress/complete', requireAuth, (req, res) => {
   const { lessonId } = req.body || {};
   if (!lessonId) return res.status(400).json({ error: 'lessonId required' });
+  const validIds = new Set(modules.flatMap(m => m.lessons.map(l => l.id)));
+  (db.customLessons || []).filter(l => l.status === 'approved').forEach(l => validIds.add(l.id));
+  if (!validIds.has(lessonId)) return res.status(400).json({ error: 'Unknown lessonId.' });
   if (!db.progress.find(x => x.userId === req.user.id && x.lessonId === lessonId)) { db.progress.push({ userId: req.user.id, lessonId, at: new Date().toISOString() }); saveDb(db); }
   res.json({ ok: true });
+});
+app.get('/api/quiz/:moduleId', requireAuth, (req, res) => {
+  const m = modules.find(x => x.id === req.params.moduleId); if (!m) return res.status(404).json({ error: 'Module not found' });
+  // Questions only — answers stay server-side; grading is POST /api/quiz/submit.
+  res.json({ moduleId: m.id, title: m.title, passMark: db.settings.quizPassMark || 70, questions: m.quiz.map(q => ({ q: q.q, options: q.options })) });
 });
 app.post('/api/quiz/submit', requireAuth, (req, res) => {
   const { moduleId, answers } = req.body || {};
@@ -165,14 +324,22 @@ app.post('/api/quiz/submit', requireAuth, (req, res) => {
   let score = 0; const results = m.quiz.map((q, i) => { const ok = answers && answers[i] === q.answer; if (ok) score++; return { question: q.q, correct: q.answer, chosen: answers ? answers[i] : null, ok, explanation: q.explanation }; });
   const pct = Math.round(score / m.quiz.length * 100);
   const passed = pct >= (db.settings.quizPassMark || 70);
-  const attempt = { id: 'q' + Date.now(), userId: req.user.id, moduleId, score, total: m.quiz.length, pct, passed, at: new Date().toISOString() };
+  const attempt = { id: uid('q'), userId: req.user.id, moduleId, score, total: m.quiz.length, pct, passed, at: new Date().toISOString() };
   db.quizAttempts.push(attempt);
-  if (passed && db.progress.filter(x => x.userId === req.user.id).length >= 5) {
+  let certificate = null, certificateHint = null;
+  if (passed) {
+    const totalDone = db.progress.filter(x => x.userId === req.user.id).length;
     const done = m.lessons.every(l => db.progress.find(x => x.userId === req.user.id && x.lessonId === l.id));
-    if (done && !db.certificates.find(c => c.userId === req.user.id && c.moduleId === moduleId)) db.certificates.push({ id: 'c' + Date.now(), userId: req.user.id, moduleId, title: m.title, at: new Date().toISOString() });
+    if (totalDone >= 5 && done) certificate = issueCertificate(req.user.id, moduleId, m.title).cert;
+    else {
+      const missing = [];
+      if (totalDone < 5) missing.push('complete ' + (5 - totalDone) + ' more lesson(s) — you have ' + totalDone + ' of the 5 needed');
+      if (!done) missing.push('complete all lessons in ' + m.title);
+      certificateHint = 'You passed, but no certificate yet: ' + missing.join(' and ') + '.';
+    }
   }
   saveDb(db);
-  res.json({ score, total: m.quiz.length, pct, passed, results, certificate: db.certificates.find(c => c.userId === req.user.id && c.moduleId === moduleId) || null });
+  res.json({ score, total: m.quiz.length, pct, passed, results, certificate, certificateHint });
 });
 app.get('/api/certificates', requireAuth, (req, res) => res.json({ certificates: db.certificates.filter(c => c.userId === req.user.id) }));
 
@@ -423,6 +590,14 @@ function recordTokenUsage(userId, usage, model) {
   if (db.tokenUsage.length > 500) db.tokenUsage.splice(0, db.tokenUsage.length - 500);
   try { saveDb(db); } catch {}
 }
+// C1: gptReply never existed — this wrapper around the real gptChat is what
+// /api/keywords, /api/content and /api/admin/test-gpt call. Returns the
+// reply text, or null when no key is set / the model call fails.
+async function gptReply(prompt, userId) {
+  const g = await gptChat([{ role: 'user', content: prompt }]);
+  if (g && userId) recordTokenUsage(userId, g.usage, g.model);
+  return g ? g.text : null;
+}
 
 // ---------- shared page analysis (used by /api/analyze and the chat) ----------
 // Same measured checks as the Website Audit tool. fetchPage enforces the
@@ -665,27 +840,112 @@ const DAILY = [
   { q: 'What is E-E-A-T?', options: ['Experience, Expertise, Authoritativeness, Trustworthiness', 'Entertainment, Emotion, Action, Traffic, Timing', 'Every, Email, Ad, Text, Title', 'None of these'], answer: 0, task: 'Add one author bio or credential to a page to show expertise.' },
   { q: 'Which tool is free and shows your search clicks?', options: ['Google Search Console', 'Ahrefs', 'Semrush', 'Screaming Frog'], answer: 0, task: 'Open Search Console and find your top query this week.' },
 ];
+// Server-side source of truth for today's challenge (answer never leaves the server).
+function getDailyChallenge(dateStr) {
+  const ov = db.dailyOverrides.find(d => d.date === dateStr);
+  if (ov) return { q: ov.q, options: ov.options || [], answer: Number(ov.answer) || 0, task: ov.task || '', points: ov.points || db.settings.dailyPoints || 20 };
+  const day = Math.floor(new Date(dateStr + 'T00:00:00Z').getTime() / 864e5);
+  const c = DAILY[day % DAILY.length];
+  return { q: c.q, options: c.options, answer: c.answer, task: c.task, points: db.settings.dailyPoints || 20 };
+}
 app.get('/api/daily', requireAuth, (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
-  const ov = db.dailyOverrides.find(d => d.date === today);
-  if (ov) return res.json({ date: today, challenge: ov });
-  const day = Math.floor(new Date(today + 'T00:00:00Z').getTime() / 864e5);
-  const c = DAILY[day % DAILY.length];
-  res.json({ date: today, challenge: { q: c.q, options: c.options, answer: c.answer, task: c.task, points: db.settings.dailyPoints || 20 } });
+  const c = getDailyChallenge(today);
+  const completed = (db.dailyCompletions || []).some(x => x.userId === req.user.id && x.date === today && x.correct);
+  // The correct answer is deliberately NOT sent to the client (H1).
+  res.json({ date: today, challenge: { q: c.q, options: c.options, task: c.task, points: c.points }, completed });
 });
-app.get('/api/projects', requireAuth, (req, res) => res.json({ projects: [
+app.post('/api/daily/complete', requireAuth, (req, res) => {
+  const { answerIndex } = req.body || {};
+  const today = new Date().toISOString().slice(0, 10);
+  const c = getDailyChallenge(today);
+  if (answerIndex === undefined || answerIndex === null || !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= c.options.length)
+    return res.status(400).json({ error: 'answerIndex must be a valid option index.' });
+  const alreadyCorrect = (db.dailyCompletions || []).some(x => x.userId === req.user.id && x.date === today && x.correct);
+  const correct = answerIndex === c.answer;
+  if (!alreadyCorrect) {
+    if (!Array.isArray(db.dailyCompletions)) db.dailyCompletions = [];
+    db.dailyCompletions.push({ userId: req.user.id, date: today, correct, answerIndex, at: new Date().toISOString() });
+    if (correct) notifyUser(req.user.id, 'daily', 'Daily challenge completed correctly (+' + c.points + ' points).');
+    saveDb(db);
+  }
+  res.json({ correct, correctAnswer: c.answer, pointsAwarded: (correct && !alreadyCorrect) ? c.points : 0, alreadyCompleted: alreadyCorrect });
+});
+const PROJECT_TEMPLATES = [
   { id: 'bakery', title: 'Rank a local bakery in Lahore in 30 days', weeks: ['Week 1: Keyword research + Google Business Profile setup', 'Week 2: On-page SEO for menu and location pages', 'Week 3: Local content + reviews drive', 'Week 4: Measure in Search Console and fix what did not move'] },
   { id: 'blog', title: 'Grow a new blog from 0 to 1,000 visits', weeks: ['Week 1: Pick a niche and 10 keywords', 'Week 2: Publish 4 optimised posts', 'Week 3: Internal linking + technical fixes', 'Week 4: Outreach for 3 backlinks'] },
   { id: 'shop', title: 'SEO audit for a small online shop', weeks: ['Week 1: Full technical audit', 'Week 2: Fix titles, meta and images', 'Week 3: Product schema + speed', 'Week 4: Report with before/after metrics'] },
-] }));
+];
+const PROJECT_STATUSES = ['active', 'paused', 'completed', 'planned'];
+function validProjectUrl(u) { return !u || /^https?:\/\//i.test(u); }
+// Start-from-template list (the old hardcoded response lives here now).
+app.post('/api/projects/templates', requireAuth, (req, res) => res.json({ templates: PROJECT_TEMPLATES }));
+app.get('/api/projects', requireAuth, (req, res) => {
+  let list = (db.projects || []).filter(p => p.userId === req.user.id);
+  if (req.query.status) list = list.filter(p => p.status === req.query.status);
+  if (req.query.q) { const q = String(req.query.q).toLowerCase(); list = list.filter(p => (p.name + ' ' + (p.url || '') + ' ' + (p.description || '')).toLowerCase().includes(q)); }
+  res.json({ projects: list.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)) });
+});
+app.post('/api/projects', requireAuth, (req, res) => {
+  const { name, url, description, status } = req.body || {};
+  if (!name || !String(name).trim()) return res.status(400).json({ error: 'Project name is required.' });
+  if (!validProjectUrl(url)) return res.status(400).json({ error: 'URL must start with http:// or https://.' });
+  if (status && !PROJECT_STATUSES.includes(status)) return res.status(400).json({ error: 'Status must be one of: ' + PROJECT_STATUSES.join(', ') + '.' });
+  const now = new Date().toISOString();
+  const p = { id: uid('pj'), userId: req.user.id, name: String(name).trim(), url: url ? String(url).trim() : '', description: description ? String(description).slice(0, 2000) : '', status: status || 'active', createdAt: now, updatedAt: now };
+  db.projects.push(p); saveDb(db); res.json({ project: p });
+});
+app.get('/api/projects/:id', requireAuth, (req, res) => {
+  const p = (db.projects || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!p) return res.status(404).json({ error: 'Project not found.' });
+  const reports = (db.reports || []).filter(r => r.userId === req.user.id && r.projectId === p.id);
+  res.json({ project: p, reports, keywords: reports.filter(r => r.type === 'keyword') });
+});
+app.patch('/api/projects/:id', requireAuth, (req, res) => {
+  const p = (db.projects || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!p) return res.status(404).json({ error: 'Project not found.' });
+  const { name, url, description, status } = req.body || {};
+  if (name !== undefined) { if (!String(name).trim()) return res.status(400).json({ error: 'Project name cannot be empty.' }); p.name = String(name).trim(); }
+  if (url !== undefined) { if (!validProjectUrl(url)) return res.status(400).json({ error: 'URL must start with http:// or https://.' }); p.url = String(url).trim(); }
+  if (description !== undefined) p.description = String(description).slice(0, 2000);
+  if (status !== undefined) { if (!PROJECT_STATUSES.includes(status)) return res.status(400).json({ error: 'Status must be one of: ' + PROJECT_STATUSES.join(', ') + '.' }); p.status = status; }
+  p.updatedAt = new Date().toISOString(); saveDb(db); res.json({ project: p });
+});
+app.delete('/api/projects/:id', requireAuth, (req, res) => {
+  const p = (db.projects || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!p) return res.status(404).json({ error: 'Project not found.' });
+  db.projects = db.projects.filter(x => x.id !== p.id);
+  (db.reports || []).forEach(r => { if (r.projectId === p.id) r.projectId = null; }); // unlink reports, do not delete them
+  saveDb(db); res.json({ ok: true });
+});
 function stripTags(s) { return s.replace(/<[^>]+>/g, ' '); }
+function buildAuditCategories(a) {
+  const byName = {}; a.checks.forEach(c => { byName[c.name] = c; });
+  const cat = names => { const cs = names.map(n => byName[n]).filter(Boolean); const passed = cs.filter(c => c.ok).length; return { score: cs.length ? Math.round(passed / cs.length * 100) : 0, checks: cs }; };
+  const fetchScore = a.fetchMs < 1000 ? 100 : a.fetchMs < 2000 ? 80 : a.fetchMs < 5000 ? 50 : 20;
+  return {
+    technical: cat(['Mobile viewport', 'Canonical tag', 'Structured data']),
+    onPage: cat(['Title tag', 'Meta description', 'H1 heading', 'Headings structure']),
+    content: cat(['Content depth', 'Image alt text']),
+    performance: { score: fetchScore, checks: [{ name: 'Fetch time', ok: a.fetchMs < 2000, detail: 'Page HTML fetched in ' + a.fetchMs + ' ms (measured fetch time, NOT Core Web Vitals).' }] },
+    mobile: cat(['Mobile viewport']),
+  };
+}
+const AUDIT_SEVERITY = { 'Title tag': 'Critical', 'Meta description': 'High', 'H1 heading': 'High', 'Canonical tag': 'High', 'Headings structure': 'Medium', 'Image alt text': 'Medium', 'Internal links': 'Low', 'Mobile viewport': 'Medium', 'Structured data': 'Low', 'Content depth': 'Medium' };
 app.post('/api/analyze', requireAuth, async (req, res) => {
   const { url } = req.body || {};
   if (!url || !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Enter a full URL starting with http:// or https://' });
   const chk = await assertPublicUrl(url);
   if (!chk.ok) return res.json({ ok: false, error: chk.reason + ' No audit was invented.' });
   const a = await analyzeUrlPublic(url);
-  res.json(a);
+  if (!a.ok) return res.json(a);
+  const categories = buildAuditCategories(a);
+  const fixByName = {}; (a.fixes || []).forEach(f => { const m = f.fix.match(/^Fix: (.+?) — /); if (m) fixByName[m[1]] = f.fix.replace(/^Fix: /, ''); });
+  const issues = a.checks.filter(c => !c.ok).map(c => ({ severity: AUDIT_SEVERITY[c.name] || 'Medium', title: c.name, explanation: c.detail, url: a.url, whyItMatters: 'A failed check means search engines or visitors see a weaker page; fixing it improves visibility, clicks and trust.', fix: fixByName[c.name] || ('Fix: ' + c.name + ' — ' + c.detail) }));
+  const recommendations = (a.fixes || []).map(f => ({ action: f.fix, priority: f.priority, difficulty: f.priority === 'High' ? 'Medium' : 'Easy', benefit: 'Improves the audit score and the page experience for searchers.', steps: [f.fix] }));
+  const prev = (db.reports || []).filter(r => r.userId === req.user.id && r.type === 'seo-audit' && r.url === a.url).sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt))[0];
+  const rep = createReport(req.user.id, { type: 'seo-audit', tool: 'audit', title: 'Website audit: ' + a.url, url: a.url, score: a.score, summary: a.summary, results: { checks: a.checks, categories, issues, recommendations, fetchMs: a.fetchMs, measured: a.measured }, previousScore: prev ? prev.score : null });
+  res.json(Object.assign({}, a, { categories, issues, recommendations, reportId: rep.id }));
 });
 app.post('/api/competitor', requireAuth, async (req, res) => {
   const { urls } = req.body || {};
@@ -694,56 +954,188 @@ app.post('/api/competitor', requireAuth, async (req, res) => {
   for (const url of urls.slice(0, 3)) {
     const chk = await assertPublicUrl(url);
     if (!chk.ok) { out.push({ url, ok: false, error: chk.reason }); continue; }
-    try { const r = await fetch(url, { headers: { 'User-Agent': 'SearchGuruAI/1.0' }, signal: AbortSignal.timeout(12000) }); const html = await r.text();
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'SearchGuruAI/1.0' }, signal: AbortSignal.timeout(12000) });
+      const chk2 = await assertPublicUrl(r.url || url); // re-check after redirects (H8)
+      if (!chk2.ok) { out.push({ url, ok: false, error: 'Redirected to a blocked address: ' + chk2.reason }); continue; }
+      const html = await r.text();
       out.push({ url, ok: true, title: (html.match(/<title[^>]*>([^<]*)<\/title>/i) || ['', ''])[1], h1: (html.match(/<h1[^>]*>/gi) || []).length, words: stripTags(html).split(/\s+/).filter(Boolean).length, hasSchema: /application\/ld\+json/i.test(html) });
     } catch (e) { out.push({ url, ok: false, error: String(e.message || e) }); }
   }
-  res.json({ results: out, note: 'On-page signals only. Backlink counts are not available without a paid backlink API, so none are shown or invented.' });
+  const rep = createReport(req.user.id, { type: 'competitor', tool: 'competitor', title: 'Competitor check: ' + urls.slice(0, 3).join(', '), url: urls[0], score: null, summary: out.filter(o => o.ok).length + ' of ' + out.length + ' competitor URLs fetched. On-page signals only; no backlink counts.', results: { results: out } });
+  res.json({ results: out, reportId: rep.id, note: 'On-page signals only. Backlink counts are not available without a paid backlink API, so none are shown or invented.' });
 });
 app.post('/api/keywords', requireAuth, async (req, res) => {
   const { topic } = req.body || {};
   if (!topic) return res.status(400).json({ error: 'Topic required' });
   const t = String(topic).trim();
   const ideas = ['what is ' + t, 'how to ' + t, t + ' for beginners', 'best ' + t + ' tools', t + ' examples', t + ' vs alternatives', t + ' checklist', t + ' in Lahore', t + ' pricing', t + ' tutorial'];
-  const gpt = await gptReply('Give 10 keyword ideas for the topic "' + t + '" with search intent and estimated difficulty (Low/Medium/High). Return a simple list.');
-  res.json({ topic: t, ideas: ideas.map((k, i) => ({ keyword: k, intent: i % 3 === 0 ? 'Informational' : i % 3 === 1 ? 'Commercial' : 'Transactional', difficulty: ['Low', 'Medium', 'High'][i % 3] + ' (estimate)', note: 'Difficulty is an estimate, not measured search volume.' })), gptNotes: gpt || null });
+  const gpt = await gptReply('Give 10 keyword ideas for the topic "' + t + '" with search intent and estimated difficulty (Low/Medium/High). Return a simple list.', req.user.id);
+  const ideasArr = ideas.map((k, i) => ({ keyword: k, intent: i % 3 === 0 ? 'Informational' : i % 3 === 1 ? 'Commercial' : 'Transactional', difficulty: ['Low', 'Medium', 'High'][i % 3] + ' (estimate)', note: 'Difficulty is an estimate, not measured search volume.' }));
+  const rep = createReport(req.user.id, { type: 'keyword', tool: 'keywords', title: 'Keyword research: ' + t, topic: t, score: null, summary: ideasArr.length + ' keyword ideas for "' + t + '". Difficulty is an estimate, not measured search volume.', results: { ideas: ideasArr, gptNotes: gpt || null } });
+  res.json({ topic: t, ideas: ideasArr, gptNotes: gpt || null, reportId: rep.id });
 });
 app.post('/api/content', requireAuth, async (req, res) => {
   const { topic, type } = req.body || {};
   if (!topic) return res.status(400).json({ error: 'Topic required' });
   const t = String(topic).trim();
-  const gpt = await gptReply('Write SEO content help for "' + t + '" (' + (type || 'outline') + '): title, meta description, and a blog outline with FAQ and schema suggestions. Keep it practical.');
-  res.json({ topic: t, title: t + ' — Complete Guide (2026)', meta: 'Learn ' + t + ' step by step: what it is, how it works, and how to do it right. Practical examples included.', outline: ['What is ' + t + '? (direct answer first)', 'Why ' + t + ' matters', 'How to do ' + t + ' — step by step', 'Common mistakes to avoid', 'FAQ: ' + t, 'Next steps'], faq: ['What is ' + t + '?', 'How long does ' + t + ' take?', 'Is ' + t + ' worth it?'], schema: 'Add FAQPage and Article JSON-LD schema.', gptDraft: gpt || null });
+  const gpt = await gptReply('Write SEO content help for "' + t + '" (' + (type || 'outline') + '): title, meta description, and a blog outline with FAQ and schema suggestions. Keep it practical.', req.user.id);
+  const payload = { topic: t, title: t + ' — Complete Guide (2026)', meta: 'Learn ' + t + ' step by step: what it is, how it works, and how to do it right. Practical examples included.', outline: ['What is ' + t + '? (direct answer first)', 'Why ' + t + ' matters', 'How to do ' + t + ' — step by step', 'Common mistakes to avoid', 'FAQ: ' + t, 'Next steps'], faq: ['What is ' + t + '?', 'How long does ' + t + ' take?', 'Is ' + t + ' worth it?'], schema: 'Add FAQPage and Article JSON-LD schema.', gptDraft: gpt || null };
+  const rep = createReport(req.user.id, { type: 'content', tool: 'content', title: 'Content plan: ' + t, topic: t, score: null, summary: 'Content outline for "' + t + '" (' + (type || 'outline') + ').', results: payload });
+  res.json(Object.assign({}, payload, { reportId: rep.id }));
 });
 app.get('/api/exam', requireAuth, (req, res) => {
   const all = modules.flatMap(m => m.quiz.map(q => ({ ...q, module: m.title })));
   const picked = [...all].sort(() => 0.5 - Math.random()).slice(0, 15);
-  res.json({ minutes: db.settings.examMinutes || 20, passMark: db.settings.examPassMark || 70, questions: picked.map(q => ({ q: q.q, options: q.options, module: q.module })) });
-  // answers are checked server-side on submit using the stored bank order — see /api/exam/submit
+  // The issued set is stored server-side, keyed by a one-time token.
+  // The client never supplies questions on submit (C3) and never sees answers.
+  const examToken = token();
+  examTokens.set(examToken, { userId: req.user.id, questions: picked.map(q => ({ q: q.q, options: q.options, answer: q.answer, module: q.module })), issuedAt: Date.now(), used: false });
+  res.json({ minutes: db.settings.examMinutes || 20, passMark: db.settings.examPassMark || 70, token: examToken, questions: picked.map(q => ({ q: q.q, options: q.options, module: q.module })) });
 });
 app.post('/api/exam/submit', requireAuth, (req, res) => {
-  const { answers, questions } = req.body || {};
-  // questions sent back by the client contain only q/options; match by question text
-  const all = modules.flatMap(m => m.quiz);
-  let score = 0; const total = (questions || []).length;
-  (questions || []).forEach((qq, i) => { const bank = all.find(b => b.q === qq.q); if (bank && answers && answers[i] === bank.answer) score++; });
-  const pct = total ? Math.round(score / total * 100) : 0;
+  const { answers, token: examToken } = req.body || {};
+  if (!examToken) return res.status(400).json({ error: 'Exam token required. Start the exam again from GET /api/exam.' });
+  const issued = examTokens.get(examToken);
+  if (!issued || issued.userId !== req.user.id) return res.status(400).json({ error: 'Unknown or invalid exam token. Start the exam again.' });
+  if (issued.used) return res.status(400).json({ error: 'This exam token has already been used. Start a new exam.' });
+  const limitMs = ((db.settings.examMinutes || 20) + 5) * 60 * 1000; // examMinutes + 5-minute grace, enforced server-side
+  if (Date.now() - issued.issuedAt > limitMs) { examTokens.delete(examToken); return res.status(400).json({ error: 'Exam time expired (limit ' + (db.settings.examMinutes || 20) + ' minutes + 5 minute grace). Start a new exam.' }); }
+  issued.used = true; examTokens.delete(examToken);
+  if (!Array.isArray(answers) || answers.length !== issued.questions.length) return res.status(400).json({ error: 'Answers must match the 15 issued questions.' });
+  let score = 0;
+  issued.questions.forEach((qq, i) => { if (answers[i] === qq.answer) score++; });
+  const total = issued.questions.length;
+  const pct = Math.round(score / total * 100);
   const passed = pct >= (db.settings.examPassMark || 70);
-  const attempt = { id: 'e' + Date.now(), userId: req.user.id, type: 'exam', score, total, pct, passed, at: new Date().toISOString() };
+  const attempt = { id: uid('e'), userId: req.user.id, type: 'exam', score, total, pct, passed, at: new Date().toISOString() };
   db.quizAttempts.push(attempt);
-  if (passed) db.certificates.push({ id: 'c' + Date.now(), userId: req.user.id, moduleId: 'mock-exam', title: 'SearchGuru AI Mock SEO Exam', at: new Date().toISOString() });
+  let certificate = null;
+  if (passed) {
+    certificate = issueCertificate(req.user.id, 'mock-exam', 'SearchGuru AI Mock SEO Exam').cert;
+    notifyUser(req.user.id, 'exam', 'You passed the Mock SEO Exam (' + pct + '%).');
+  }
   saveDb(db);
-  res.json({ score, total, pct, passed, certificate: passed });
+  res.json({ score, total, pct, passed, certificate, certificateIssued: !!certificate });
 });
 app.get('/api/notes', requireAuth, (req, res) => res.json({ notes: db.notes.filter(n => n.userId === req.user.id) }));
-app.post('/api/notes', requireAuth, (req, res) => { const n = { id: 'n' + Date.now(), userId: req.user.id, text: String(req.body.text || '').slice(0, 5000), at: new Date().toISOString() }; db.notes.push(n); saveDb(db); res.json({ note: n }); });
-app.delete('/api/notes/:id', requireAuth, (req, res) => { db.notes = db.notes.filter(n => !(n.id === req.params.id && n.userId === req.user.id)); saveDb(db); res.json({ ok: true }); });
+app.post('/api/notes', requireAuth, (req, res) => {
+  const text = String((req.body || {}).text || '');
+  if (!text.trim()) return res.status(400).json({ error: 'Note text cannot be empty.' });
+  if (Buffer.byteLength(text, 'utf8') > 5000) return res.status(400).json({ error: 'Note is too long — maximum 5000 characters.' });
+  const n = { id: uid('n'), userId: req.user.id, text, at: new Date().toISOString() }; db.notes.push(n); saveDb(db); res.json({ note: n });
+});
+app.delete('/api/notes/:id', requireAuth, (req, res) => { if (!db.notes.find(n => n.id === req.params.id && n.userId === req.user.id)) return res.status(404).json({ error: 'Note not found.' }); db.notes = db.notes.filter(n => !(n.id === req.params.id && n.userId === req.user.id)); saveDb(db); res.json({ ok: true }); });
 app.get('/api/leaderboard', requireAuth, (req, res) => {
-  const pts = {};
-  db.quizAttempts.forEach(a => { pts[a.userId] = (pts[a.userId] || 0) + (a.score || 0); });
-  db.progress.forEach(p => { pts[p.userId] = (pts[p.userId] || 0) + 5; });
-  const rows = Object.entries(pts).map(([uid, points]) => { const u = db.users.find(x => x.id === uid); return { name: u ? u.name : 'Learner', points }; }).sort((a, b) => b.points - a.points);
+  const rows = db.users.map(u => { const points = computePoints(u.id); return { name: u.name, points, tier: tierFor(points) }; })
+    .filter(r => r.points > 0).sort((a, b) => b.points - a.points);
   res.json({ leaderboard: rows, note: 'Points come from real quiz and lesson activity in this database. No invented rival learners are shown.' });
+});
+
+// ---------- reports (audit / tool-run persistence) ----------
+// All endpoints are requireAuth and ownership-enforced: a user can only
+// ever see their own reports (other users' reports return 404, never a
+// hint that they exist).
+app.post('/api/reports', requireAuth, (req, res) => {
+  const { type, tool, title, url, topic, score, summary, results, projectId } = req.body || {};
+  if (!REPORT_TYPES.includes(type)) return res.status(400).json({ error: 'type must be one of: ' + REPORT_TYPES.join(', ') + '.' });
+  if (!title && !url && !topic) return res.status(400).json({ error: 'title, url or topic is required.' });
+  if (projectId) {
+    const p = (db.projects || []).find(x => x.id === projectId && x.userId === req.user.id);
+    if (!p) return res.status(400).json({ error: 'projectId does not belong to this user.' });
+  }
+  const r = createReport(req.user.id, { type, tool, title: title || (type + ' report'), url, topic, score: (score === undefined ? null : score), summary, results, projectId });
+  res.json({ report: r });
+});
+app.get('/api/reports/compare', requireAuth, (req, res) => {
+  const a = (db.reports || []).find(r => r.id === req.query.a && r.userId === req.user.id);
+  const b = (db.reports || []).find(r => r.id === req.query.b && r.userId === req.user.id);
+  if (!a || !b) return res.status(404).json({ error: 'Report not found.' });
+  const issueCount = r => (r.results && Array.isArray(r.results.issues)) ? r.results.issues.length : (r.results && Array.isArray(r.results.checks)) ? r.results.checks.filter(c => !c.ok).length : (r.results && Array.isArray(r.results.results)) ? r.results.results.filter(x => x.severity === 'critical' || x.severity === 'warning').length : 0;
+  res.json({ a, b, scoreDelta: (b.score || 0) - (a.score || 0), issueCountDelta: issueCount(b) - issueCount(a) });
+});
+app.get('/api/reports', requireAuth, (req, res) => {
+  let list = (db.reports || []).filter(r => r.userId === req.user.id);
+  if (req.query.type) list = list.filter(r => r.type === req.query.type);
+  if (req.query.q) { const q = String(req.query.q).toLowerCase(); list = list.filter(r => ((r.title || '') + ' ' + (r.url || '') + ' ' + (r.topic || '')).toLowerCase().includes(q)); }
+  list = list.sort((a, b) => req.query.sort === 'oldest' ? new Date(a.createdAt) - new Date(b.createdAt) : new Date(b.createdAt) - new Date(a.createdAt));
+  res.json({ reports: list });
+});
+function reportFindings(r) {
+  if (!r.results) return [];
+  if (Array.isArray(r.results.issues)) return r.results.issues.map(i => ({ title: i.title, severity: i.severity, detail: i.explanation || '', fix: i.fix || '' }));
+  if (Array.isArray(r.results.checks)) return r.results.checks.map(c => ({ title: c.name, severity: c.ok ? 'Passed' : 'Failed', detail: c.detail || '', fix: '' }));
+  if (Array.isArray(r.results.results)) return r.results.results.map(x => ({ title: x.title, severity: x.severity, detail: x.detail || '', fix: x.fix || '' }));
+  if (Array.isArray(r.results.ideas)) return r.results.ideas.map(x => ({ title: x.keyword, severity: x.difficulty || '', detail: x.intent || '', fix: x.note || '' }));
+  return [];
+}
+app.get('/api/reports/:id', requireAuth, (req, res) => {
+  const r = (db.reports || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!r) return res.status(404).json({ error: 'Report not found.' });
+  res.json({ report: r });
+});
+app.delete('/api/reports/:id', requireAuth, (req, res) => {
+  const r = (db.reports || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!r) return res.status(404).json({ error: 'Report not found.' });
+  db.reports = db.reports.filter(x => x.id !== r.id); saveDb(db); res.json({ ok: true });
+});
+app.get('/api/reports/:id/csv', requireAuth, (req, res) => {
+  const r = (db.reports || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!r) return res.status(404).json({ error: 'Report not found.' });
+  const rows = reportFindings(r);
+  const lines = [['Title', 'Severity', 'Detail', 'Fix'].map(csvCell).join(',')];
+  rows.forEach(x => lines.push([x.title, x.severity, x.detail, x.fix].map(csvCell).join(',')));
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', 'attachment; filename="report-' + r.id + '.csv"');
+  res.send(lines.join('\n'));
+});
+app.post('/api/reports/:id/resolve', requireAuth, (req, res) => {
+  const r = (db.reports || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!r) return res.status(404).json({ error: 'Report not found.' });
+  const { issueTitle } = req.body || {};
+  if (!issueTitle || !String(issueTitle).trim()) return res.status(400).json({ error: 'issueTitle is required.' });
+  if (!Array.isArray(r.resolvedIssues)) r.resolvedIssues = [];
+  // Records the user's own mark only — this never claims an automatic fix.
+  if (!r.resolvedIssues.includes(String(issueTitle))) r.resolvedIssues.push(String(issueTitle));
+  saveDb(db); res.json({ report: r });
+});
+app.get('/api/reports/:id/print', requireAuth, (req, res) => {
+  const r = (db.reports || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!r) return res.status(404).json({ error: 'Report not found.' });
+  const rows = reportFindings(r);
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + escHtml(r.title) + ' — SearchGuru AI</title><style>body{font-family:system-ui,sans-serif;max-width:800px;margin:32px auto;padding:0 16px;color:#111}h1{color:#047857}h2{color:#b8860b}.note{background:#eef7f2;border:1px solid #047857;padding:10px 14px;border-radius:8px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:14px}</style></head><body>'
+    + '<h1>SearchGuru AI</h1><p class="note">Print this page or Save as PDF from your browser.</p>'
+    + '<h2>' + escHtml(r.title) + '</h2>'
+    + '<p><strong>Type:</strong> ' + escHtml(r.type) + ' &nbsp; <strong>Tool:</strong> ' + escHtml(r.tool) + ' &nbsp; <strong>Date:</strong> ' + escHtml(r.createdAt) + '</p>'
+    + (r.url ? '<p><strong>URL:</strong> ' + escHtml(r.url) + '</p>' : '')
+    + (r.score !== null && r.score !== undefined ? '<p><strong>Score:</strong> ' + escHtml(r.score) + '/100</p>' : '')
+    + (r.summary ? '<p>' + escHtml(r.summary) + '</p>' : '')
+    + (rows.length ? '<table><tr><th>Finding</th><th>Severity</th><th>Detail</th><th>Fix</th></tr>' + rows.map(x => '<tr><td>' + escHtml(x.title) + '</td><td>' + escHtml(x.severity) + '</td><td>' + escHtml(x.detail) + '</td><td>' + escHtml(x.fix) + '</td></tr>').join('') + '</table>' : '<p>No findings recorded for this report.</p>')
+    + ((r.resolvedIssues || []).length ? '<h3>Marked resolved by the learner</h3><ul>' + r.resolvedIssues.map(x => '<li>' + escHtml(x) + '</li>').join('') + '</ul>' : '')
+    + '</body></html>';
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
+});
+// Dashboard usage counts — computed from the user's own reports[], never invented.
+app.get('/api/usage', requireAuth, (req, res) => {
+  const mine = (db.reports || []).filter(r => r.userId === req.user.id);
+  const byType = {}, byMonth = {};
+  mine.forEach(r => { byType[r.type] = (byType[r.type] || 0) + 1; const m = (r.createdAt || '').slice(0, 7); if (m) byMonth[m] = (byMonth[m] || 0) + 1; });
+  res.json({ total: mine.length, byType, byMonth });
+});
+// ---------- notifications (real events only — no seeded/fake rows) ----------
+app.get('/api/notifications', requireAuth, (req, res) => {
+  const list = (db.notifications || []).filter(n => n.userId === req.user.id).sort((a, b) => new Date(b.at) - new Date(a.at));
+  res.json({ notifications: list });
+});
+app.post('/api/notifications/:id/read', requireAuth, (req, res) => {
+  const n = (db.notifications || []).find(x => x.id === req.params.id && x.userId === req.user.id);
+  if (!n) return res.status(404).json({ error: 'Notification not found.' });
+  n.read = true; saveDb(db); res.json({ ok: true });
+});
+app.post('/api/notifications/read-all', requireAuth, (req, res) => {
+  (db.notifications || []).forEach(n => { if (n.userId === req.user.id) n.read = true; });
+  saveDb(db); res.json({ ok: true });
 });
 
 // ---------- page / GEO / AEO tools (Stage 1) ----------
@@ -822,7 +1214,16 @@ function parsePage(html, baseUrl) {
 const finding = (severity, title, detail, fix) => ({ severity, title, detail, fix });
 function validPageUrl(url) { return url && /^https?:\/\//i.test(url); }
 function toolReply(res, tool, url, results, summary, extra) {
-  return res.json(Object.assign({ ok: true, tool, url, results, summary }, extra || {}));
+  let reportId = null;
+  try {
+    const u = res.req && res.req.user;
+    if (u) {
+      const type = PAGE_TOOLS.includes(tool) ? 'technical' : GEO_TOOLS.includes(tool) ? 'geo' : AEO_TOOLS.includes(tool) ? 'aeo' : 'technical';
+      const r = createReport(u.id, { type, tool, title: 'Tool run: ' + tool + (url ? ' — ' + url : ''), url: url || null, score: null, summary: summary || '', results: { results, measured: (extra && extra.measured) || null } });
+      reportId = r.id;
+    }
+  } catch (e) { console.error('tool report save failed:', e && e.message); }
+  return res.json(Object.assign({ ok: true, tool, url, results, summary, reportId }, extra || {}));
 }
 
 const PAGE_TOOLS = ['meta', 'density', 'headings', 'broken-links', 'sitemap', 'robots', 'schema', 'canonical', 'internal-links', 'content', 'speed'];
@@ -900,12 +1301,10 @@ app.post('/api/tools/page', requireAuth, async (req, res) => {
   if (tool === 'broken-links') {
     const unique = [...new Map(pg.links.map(l => [l.href, l])).values()];
     const toCheck = unique.slice(0, 20);
+    // SSRF-guarded: fetchPage runs assertPublicUrl before AND after redirects.
     const checked = await Promise.all(toCheck.map(async l => {
-      try {
-        let r = await fetch(l.href, { method: 'HEAD', headers: { 'User-Agent': 'SearchGuruAI/1.0' }, signal: AbortSignal.timeout(6000), redirect: 'follow' });
-        if (r.status === 405 || r.status === 403) r = await fetch(l.href, { headers: { 'User-Agent': 'SearchGuruAI/1.0' }, signal: AbortSignal.timeout(6000), redirect: 'follow' });
-        return { url: l.href, text: l.text, internal: l.internal, status: r.status, ok: r.ok };
-      } catch (e) { return { url: l.href, text: l.text, internal: l.internal, status: 0, ok: false, error: String((e && e.message) || e) }; }
+      const p2 = await fetchPage(l.href, 6000);
+      return { url: l.href, text: l.text, internal: l.internal, status: p2.status || 0, ok: p2.ok, error: p2.error || undefined };
     }));
     const broken = checked.filter(c => !c.ok);
     for (const c of checked.slice(0, 20)) R.push(finding(c.ok ? 'good' : 'critical', (c.internal ? 'Internal' : 'External') + ' link: ' + (c.text || c.url), 'HTTP ' + (c.status || 'unreachable') + ' — ' + c.url + (c.error ? ' (' + c.error + ')' : ''), c.ok ? 'No action needed.' : 'Fix or remove this link — update the URL or point it at a live page.'));
@@ -1099,13 +1498,32 @@ app.post('/api/admin/change-credentials', requireAdmin, (req, res) => {
   db.settings.adminUsername = nu; db.settings.adminSalt = ns; db.settings.adminHash = nh; saveDb(db);
   res.json({ ok: true, username: nu });
 });
-app.get('/api/admin/overview', requireAdmin, (req, res) => res.json({
-  counts: { users: db.users.length, quizAttempts: db.quizAttempts.length, certificates: db.certificates.length, notes: db.notes.length, audits: 0 },
-  users: db.users.map(publicUser), certificates: db.certificates,
-  settings: db.settings, customLessons: db.customLessons, dailyOverrides: db.dailyOverrides,
-  adminUsername: currentAdminCreds().username,
-}));
-app.post('/api/admin/settings', requireAdmin, (req, res) => { db.settings = Object.assign(db.settings, req.body.settings || {}); saveDb(db); res.json({ settings: db.settings }); });
+app.get('/api/admin/overview', requireAdmin, (req, res) => {
+  const thirtyDaysAgo = Date.now() - 30 * 864e5;
+  res.json({
+    counts: { users: db.users.length, quizAttempts: db.quizAttempts.length, certificates: db.certificates.length, notes: db.notes.length,
+      audits: (db.reports || []).filter(r => r.type === 'seo-audit').length, toolRuns: (db.reports || []).length,
+      tokenUsage: (db.tokenUsage || []).reduce((s, x) => s + (x.total || 0), 0),
+      activeUsers: db.users.filter(u => u.lastLogin && new Date(u.lastLogin).getTime() > thirtyDaysAgo).length },
+    users: db.users.map(u => Object.assign({}, publicUser(u), { lastLogin: u.lastLogin || null })), certificates: db.certificates,
+    settings: publicSettings(), customLessons: db.customLessons, dailyOverrides: db.dailyOverrides,
+    adminUsername: currentAdminCreds().username,
+  });
+});
+app.post('/api/admin/settings', requireAdmin, (req, res) => {
+  const incoming = (req.body && req.body.settings) || {};
+  const next = {};
+  for (const k of ADMIN_SETTINGS_KEYS) {
+    if (incoming[k] === undefined) continue;
+    if (k === 'quizPassMark' || k === 'examPassMark') { const v = Number(incoming[k]); if (!Number.isFinite(v) || v < 0 || v > 100) return res.status(400).json({ error: k + ' must be 0–100.' }); next[k] = v; }
+    else if (k === 'examMinutes') { const v = Number(incoming[k]); if (!Number.isFinite(v) || v < 1 || v > 120) return res.status(400).json({ error: 'examMinutes must be 1–120.' }); next[k] = v; }
+    else if (k === 'dailyPoints') { const v = Number(incoming[k]); if (!Number.isFinite(v) || v < 0 || v > 100) return res.status(400).json({ error: 'dailyPoints must be 0–100.' }); next[k] = v; }
+    else next[k] = String(incoming[k]).slice(0, 500);
+  }
+  // All other keys are ignored — adminSalt/adminHash/adminUsername can never
+  // be written through this endpoint (M18).
+  db.settings = Object.assign(db.settings, next); saveDb(db); res.json({ settings: publicSettings() });
+});
 app.post('/api/admin/daily', requireAdmin, (req, res) => {
   const { date, q, options, answer, task } = req.body || {};
   if (!date || !q) return res.status(400).json({ error: 'Date and question required' });
@@ -1134,7 +1552,55 @@ app.post('/api/admin/test-gpt', requireAdmin, async (req, res) => {
   res.json({ ok: !!reply, latencyMs: Date.now() - started, reply: reply || 'No reply from the model.' });
 });
 
+// ---------- admin additions (Phase 2-6) ----------
+app.get('/api/admin/token-usage', requireAdmin, (req, res) => {
+  const all = db.tokenUsage || [];
+  const totals = { calls: all.length, prompt: all.reduce((s, x) => s + (x.prompt || 0), 0), completion: all.reduce((s, x) => s + (x.completion || 0), 0), total: all.reduce((s, x) => s + (x.total || 0), 0) };
+  const recent = all.slice(-100).reverse().map(r => ({ at: r.at, model: r.model, prompt: r.prompt, completion: r.completion, total: r.total }));
+  res.json({ totals, recent });
+});
+app.post('/api/admin/users/:id/reset-password', requireAdmin, (req, res) => {
+  const u = db.users.find(x => x.id === req.params.id);
+  if (!u) return res.status(404).json({ error: 'User not found.' });
+  const np = String((req.body || {}).newPassword || '');
+  if (np.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+  const salt = newSalt(); u.salt = salt; u.hash = hashPw(np, salt); saveDb(db); res.json({ ok: true });
+});
+app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
+  if (!db.users.find(x => x.id === req.params.id)) return res.status(404).json({ error: 'User not found.' });
+  deleteUserRows(req.params.id); saveDb(db); res.json({ ok: true });
+});
+const ADMIN_RECORD_COLLECTIONS = ['notes', 'quizAttempts', 'certificates', 'reports', 'conversations', 'dailyOverrides', 'customLessons'];
+app.delete('/api/admin/records/:collection/:id', requireAdmin, (req, res) => {
+  const col = req.params.collection;
+  if (!ADMIN_RECORD_COLLECTIONS.includes(col)) return res.status(400).json({ error: 'Unknown collection. Allowed: ' + ADMIN_RECORD_COLLECTIONS.join(', ') + '.' });
+  const before = (db[col] || []).length;
+  if (col === 'dailyOverrides') db[col] = db[col].filter(d => d.date !== req.params.id);
+  else db[col] = (db[col] || []).filter(x => x.id !== req.params.id);
+  if ((db[col] || []).length === before) return res.status(404).json({ error: 'Record not found.' });
+  saveDb(db); res.json({ ok: true });
+});
+app.post('/api/admin/reset-progress/:id', requireAdmin, (req, res) => {
+  const u = db.users.find(x => x.id === req.params.id);
+  if (!u) return res.status(404).json({ error: 'User not found.' });
+  db.progress = db.progress.filter(x => x.userId !== u.id);
+  db.quizAttempts = db.quizAttempts.filter(x => x.userId !== u.id);
+  db.certificates = db.certificates.filter(x => x.userId !== u.id);
+  saveDb(db); res.json({ ok: true });
+});
+
 app.get('/api/health', (req, res) => res.json({ ok: true, app: db.settings.appTitle, gptEnabled: !!OPENAI_API_KEY }));
+
+// Express async error handler (C1): a thrown error in any route returns a
+// 500 JSON instead of killing the process.
+app.use((err, req, res, next) => {
+  console.error('API error:', (err && err.stack) || err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ error: 'Server error — please try again.' });
+});
+// L2: unknown /api/* paths return JSON 404, not the SPA HTML.
+app.all('/api/*', (req, res) => res.status(404).json({ error: 'API endpoint not found: ' + req.method + ' ' + req.path }));
+
 // Hidden admin login page — not linked anywhere in the app. The owner opens
 // /admin-login directly in the browser.
 app.get('/admin-login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
