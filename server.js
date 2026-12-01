@@ -345,6 +345,9 @@ const SHORT_RE = /^(what is|kya hai|define)\b/i;
 const VAGUE_RE = /^(how do i check it|check it|what about it|aur|and|ye kya|what|ok|acha|hmm|how do i do (it|that)|what should i do|how to)\??$/i;
 const EXAMPLE_RE = /\b(example|examples|misal|misaal)\b/i;
 const TYPES_RE = /\b(types|type|kinds|qisam|qisamain)\b/i;
+// A follow-up that only makes sense against the conversation so far:
+// "show me one", "why does it matter", "how does it work", ...
+const PRONOUN_FOLLOW_UP = /\b(show me (one|another|more|an example)|one more|another (one|example)|why (does|do|is) (it|that|this)|how (does|do|is) (it|that|this)|explain (it|this)|what about (it|that|this))\b/i;
 
 function routeTutor(message) {
   // Hyphen-insensitive substring matching: "e-commerce" and "ecommerce"
@@ -361,6 +364,20 @@ function routeTutor(message) {
     if (s > bestScore || (s === bestScore && s > 0 && maxLen > bestLen)) { bestScore = s; bestLen = maxLen; best = e; }
   }
   return { entry: best, score: bestScore };
+}
+// The frontend includes the current message in `history`, so the most
+// recent user message there is the question being answered, not the
+// previous one. Walk back to the most recent earlier user message that
+// carries a topic of its own (it routes to a knowledge entry).
+function lastTopicQuestion(hist, current) {
+  const cur = String(current || '').trim().toLowerCase();
+  for (let i = hist.length - 1; i >= 0; i--) {
+    const h = hist[i];
+    if (!h || h.role !== 'user' || !h.text || !h.text.trim()) continue;
+    if (h.text.trim().toLowerCase() === cur) continue;
+    if (routeTutor(h.text).score > 0) return String(h.text);
+  }
+  return null;
 }
 function tutorSources(entry, retrieved) {
   const out = [];
@@ -492,21 +509,21 @@ app.post('/api/tutor', requireAuth, async (req, res) => {
     return res.json({ reply: 'To analyse a website, paste a full URL starting with http:// or https:// — for example https://example.com. I will fetch the live page and report the real title, meta, headings, links, canonical, robots and schema — and say plainly what was not measured.', source: 'knowledge-base', specialist: 'Website Audit Specialist', sources: [{ type: 'verified', text: 'No URL was given, so no analysis was invented.' }], nextStep: tutorNextStep(null, null), followUps: ['What is a canonical tag?', 'How do I do keyword research?', 'Teach me technical SEO'], docAnalysis });
   }
 
-  // --- follow-up resolution: a short follow-up with no topic of its own
-  // answers the last question the learner asked (from sent history) ---
+  // --- follow-up resolution: a follow-up with no topic of its own
+  // answers the last question in this conversation that has one.
+  // The frontend includes the current message in `history`, so the last
+  // user message there is the question being answered — skip it, and
+  // skip earlier follow-ups, so the topic survives across ALL turns.
+  // A message that carries its own topic is never rewritten, even when
+  // it sounds like a follow-up ("tell me more about backlinks").
   let effective = msg;
   let wantsExample = EXAMPLE_RE.test(msg);
   let wantsTypes = TYPES_RE.test(msg);
   const routedMsg = routeTutor(msg);
-  if (routedMsg.score === 0 && hist.length) {
-    const lastUser = [...hist].reverse().find(h => h && h.role === 'user' && h.text && h.text.trim());
-    if (lastUser) {
-      if (wantsTypes) effective = 'types of seo';
-      else effective = String(lastUser.text);
-    }
-  } else if (FOLLOW_UP.test(msg) && hist.length) {
-    const lastUser = [...hist].reverse().find(h => h && h.role === 'user' && h.text && !FOLLOW_UP.test(h.text));
-    if (lastUser) effective = wantsTypes ? 'types of seo' : String(lastUser.text);
+  const isTopicless = routedMsg.score === 0 && (FOLLOW_UP.test(msg) || EXAMPLE_RE.test(msg) || TYPES_RE.test(msg) || VAGUE_RE.test(msg.trim()) || PRONOUN_FOLLOW_UP.test(msg));
+  if (isTopicless && hist.length) {
+    const topicQ = lastTopicQuestion(hist, msg);
+    if (topicQ) effective = (wantsTypes && /\bseo\b/i.test(topicQ)) ? 'types of seo' : topicQ;
   }
 
   let { entry, score } = routeTutor(effective);
@@ -526,6 +543,16 @@ app.post('/api/tutor', requireAuth, async (req, res) => {
     const reply = 'Here is what I found in your document **' + docAnalysis.name + '**:\n\n- **' + docAnalysis.words + ' words**, ' + docAnalysis.sentences + ' sentences\n- **Headings:** ' + (docAnalysis.headings.join(' | ') || 'none found') + '\n- **Top keywords:** ' + (docAnalysis.topKeywords.map(k => k.word + ' (' + k.count + ')').join(', ') || 'none') + '\n- **Topics it covers:** ' + (docAnalysis.topics.join(', ') || 'none of the course topics') + '\n\n' + (entry ? entry.answer : 'The document does not match a course topic, so I analysed it locally instead of guessing.') + '\n\nWant me to check whether it answers a specific question, or suggest improvements?';
     return res.json({ reply, source: 'knowledge-base', specialist: entry ? entry.specialist : 'SEO Specialist', sources: [{ type: 'verified', text: 'Analysed locally from the uploaded document — no external service was used.' }], nextStep: tutorNextStep(entry, retrieved), followUps: followUpsFor(entry), docAnalysis });
   }
+  // "Explain that again" after an answer whose topic lives only in the
+  // last reply (e.g. right after an audit report): repeat that answer
+  // briefly instead of refusing — the topic is the last answer itself.
+  if (!entry && retrieved.length === 0 && isTopicless && hist.length) {
+    const lastAsst = [...hist].reverse().find(h => h && h.role === 'assistant' && h.text && h.text.trim() && !/^that topic is not covered/i.test(h.text.trim()) && !/^what do you want to check/i.test(h.text.trim()));
+    if (lastAsst) {
+      const isAudit = /^## Website analysis:/.test(lastAsst.text.trim());
+      return res.json({ reply: 'Here is the short version:\n\n' + firstSentences(lastAsst.text, 110), source: 'knowledge-base', specialist: isAudit ? 'Website Audit Specialist' : 'SEO Specialist', sources: [{ type: 'verified', text: isAudit ? 'Summary of the live analysis already shown in this chat — nothing new was measured.' : 'Short version of the answer already given in this chat.' }], nextStep: isAudit ? tutorNextStep(routeTutor('technical').entry, null) : tutorNextStep(null, null), followUps: ['What should I fix first?', 'Give me an example', 'Explain it more simply'], docAnalysis });
+    }
+  }
   // No KB match and nothing retrieved from the lessons: say so honestly,
   // point at the closest lessons, and offer a choice — never fabricate.
   if (!entry && retrieved.length === 0) {
@@ -541,7 +568,7 @@ app.post('/api/tutor', requireAuth, async (req, res) => {
   }
 
   const isDetail = mode === 'Deep dive' || DETAIL_RE.test(msg) || msg.length > 140;
-  const isShort = mode === 'Explain simply' || (!isDetail && (SHORT_RE.test(msg.trim()) || /short (mein|ma)|mukhtasar|simpler|aasaan/i.test(msg)));
+  const isShort = mode === 'Explain simply' || (!isDetail && (SHORT_RE.test(msg.trim()) || /short (mein|ma)|mukhtasar|simpler|simply|aasaan/i.test(msg)));
   const lang = language === 'Roman Urdu' || (language !== 'English' && roman) ? 'roman-urdu' : 'en';
 
   // --- document question: analyse the document locally (KB mode) or pass
