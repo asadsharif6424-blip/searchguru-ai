@@ -5,6 +5,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib'); // gzip via Node built-in only — no new dependency
 const curriculum = require('./lessons'); // v2: { version, levels, LEGACY_MODULES }
 
 // ---------- curriculum indexes (lessons.js v2: 3 levels x 37 courses, 203 lessons) ----------
@@ -62,6 +63,37 @@ function publicCurriculum() {
     totals: { levels: LEVELS.length, courses: ALL_COURSES.length, lessons: ALL_LESSONS.length,
       totalMinutes: ALL_LESSONS.reduce((s, l) => s + (l.estMinutes || 0), 0) } };
 }
+// Light boot shape (FINDINGS-3 R2): levels/courses with per-lesson
+// id/title/estMinutes/intro only — no lesson bodies, no assessments.
+// The Learn list needs the intro; everything else (explanation, examples,
+// tutorial, tools, mistakes, exercise, quiz, summary, sources) comes from
+// GET /api/lessons/:id when a lesson is opened. Lesson objectives are NOT
+// in the light shape: global search and related-lessons score on
+// title + intro until a lesson's full body is loaded.
+function publicCurriculumLight() {
+  return { version: curriculum.version || 2,
+    levels: LEVELS.map(lv => ({ id: lv.id, title: lv.title, order: lv.order, courses: (lv.courses || []).map(c => ({ id: c.id, title: c.title, order: c.order, level: c.level, description: c.description,
+      prerequisites: c.prerequisites || [], legacyModuleId: c.legacyModuleId || null, lessonCount: (c.lessons || []).length,
+      lessons: (c.lessons || []).map(l => ({ id: l.id, title: l.title, courseId: l.courseId, estMinutes: l.estMinutes || 0, intro: l.intro || '' })) })) })),
+    customLessons: approvedCustomLessons().map(l => ({ id: l.id, title: l.title, content: l.content || '', moduleId: l.moduleId || null, courseId: l.courseId || null })),
+    totals: { levels: LEVELS.length, courses: ALL_COURSES.length, lessons: ALL_LESSONS.length,
+      totalMinutes: ALL_LESSONS.reduce((s, l) => s + (l.estMinutes || 0), 0) } };
+}
+// Cached serialisation (FINDINGS-3 R2): the curriculum never changes at
+// runtime except when an admin-approved custom lesson changes, so the
+// JSON string is built once and reused instead of re-serialising 203
+// lessons on every request. Invalidated by the admin lesson endpoints.
+let _curriculumCache = { full: null, light: null };
+function invalidateCurriculumCache() { _curriculumCache.full = null; _curriculumCache.light = null; }
+function curriculumJson(light) {
+  const key = light ? 'light' : 'full';
+  if (!_curriculumCache[key]) _curriculumCache[key] = JSON.stringify(light ? publicCurriculumLight() : publicCurriculum());
+  return _curriculumCache[key];
+}
+function sendCurriculum(res, light) {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(curriculumJson(light));
+}
 // Legacy adapter: the OLD 7-module shape, synthesised from the new data
 // (content = intro + explanation, keyPoints = objectives, assignment =
 // exercise.task). The module quizzes are retired, so quizCount is 0.
@@ -106,6 +138,53 @@ const _ah = fn => (req, res, next) => { Promise.resolve(fn(req, res, next)).catc
 });
 process.on('unhandledRejection', e => console.error('Unhandled rejection (process kept alive):', (e && e.stack) || e));
 app.use(express.json({ limit: '1mb' }));
+// Gzip responses (FINDINGS-3 R2/R6): buffers the response (fine for this
+// app's payloads — the largest is the ~1.5 MB curriculum) and gzips
+// JSON/HTML/CSS/JS/text bodies over 1 KB when the client accepts gzip.
+// Skips ranged (206), already-encoded, 204/304 and tiny responses; the
+// original Content-Length/ETag are replaced with the gzipped values.
+app.use((req, res, next) => {
+  if (req.method === 'HEAD' || req.headers.range) return next();
+  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
+  const chunks = [];
+  let len = 0;
+  const _write = res.write.bind(res);
+  const _end = res.end.bind(res);
+  const push = (chunk, encoding) => {
+    if (chunk == null) return;
+    const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding);
+    chunks.push(b); len += b.length;
+  };
+  res.write = function (chunk, encoding, cb) {
+    if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
+    push(chunk, encoding);
+    if (typeof cb === 'function') cb();
+    return true;
+  };
+  res.end = function (chunk, encoding, cb) {
+    if (typeof chunk === 'function') { cb = chunk; chunk = null; }
+    else if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
+    push(chunk, encoding);
+    const body = Buffer.concat(chunks, len);
+    const ct = String(res.getHeader('Content-Type') || '');
+    const status = res.statusCode;
+    const skip = res.getHeader('Content-Encoding') || status === 204 || status === 304 || status === 206 ||
+      len < 1024 || !/json|javascript|text|html|css|svg|xml/.test(ct);
+    res.write = _write; res.end = _end;
+    if (skip) { if (len) _write(body); return _end(cb); }
+    try {
+      const gz = zlib.gzipSync(body);
+      res.removeHeader('Content-Length');
+      res.removeHeader('ETag');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', gz.length);
+      _write(gz);
+      return _end(cb);
+    } catch { if (len) _write(body); return _end(cb); }
+  };
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------- security headers + rate limiting (Stage 1) ----------
@@ -180,7 +259,17 @@ function authUser(req) {
   if (!s) return null;
   return db.users.find(u => u.id === s.userId) || null;
 }
-function requireAuth(req, res, next) { const u = authUser(req); if (!u) return res.status(401).json({ error: 'Please log in first.' }); req.user = u; next(); }
+function requireAuth(req, res, next) {
+  const u = authUser(req);
+  if (!u) {
+    // Distinct messages (FINDINGS-2 §3): no token at all vs a token whose
+    // session row is gone (expired, or the account data was reset/wiped).
+    const t = (req.headers.authorization || '').replace('Bearer ', '') || req.headers['x-session'];
+    if (t) return res.status(401).json({ error: 'Your session has expired or the account data was reset. Please log in again.' });
+    return res.status(401).json({ error: 'Please log in first.' });
+  }
+  req.user = u; next();
+}
 // Login is REQUIRED. All learning/tool endpoints below require a signed-in
 // user; unauthenticated requests get 401 and never receive content or grading.
 function requireAdmin(req, res, next) {
@@ -447,9 +536,20 @@ app.get('/api/modules', requireAuth, (req, res) => {
   // shape synthesised from the new data, for code still expecting it.
   if (req.query.legacy === '1') return res.json({ modules: legacyModulesShape(), legacy: true,
     note: 'Legacy 7-module shape. The module quizzes have retired; use /api/curriculum for the current 3-level, 37-course structure.' });
-  res.json(publicCurriculum());
+  // ?light=1 serves the light boot shape (FINDINGS-3 R2); the full shape
+  // is served from the cached serialisation, never rebuilt per request.
+  sendCurriculum(res, req.query.light === '1');
 });
-app.get('/api/curriculum', requireAuth, (req, res) => res.json(publicCurriculum()));
+app.get('/api/curriculum', requireAuth, (req, res) => sendCurriculum(res, req.query.light === '1'));
+// Full lesson body for one lesson (FINDINGS-3 R2): the light curriculum
+// carries no lesson bodies, so a lesson is fetched in full when opened.
+// Quiz answers are stripped, as in publicCourse().
+app.get('/api/lessons/:lessonId', requireAuth, (req, res) => {
+  const lesson = findLesson(req.params.lessonId);
+  if (!lesson) return res.status(404).json({ error: 'Lesson not found.' });
+  const course = COURSE_OF_LESSON.get(lesson.id);
+  res.json(Object.assign({}, publicLesson(lesson), { courseId: lesson.courseId, courseTitle: course ? course.title : null }));
+});
 app.get('/api/progress', requireAuth, (req, res) => {
   const p = db.progress.filter(x => x.userId === req.user.id);
   const q = db.quizAttempts.filter(x => x.userId === req.user.id);
@@ -491,7 +591,7 @@ app.get('/api/lessons/:lessonId/quiz', requireAuth, (req, res) => {
   if (!lesson) return res.status(404).json({ error: 'Lesson not found.' });
   const { questions, answers } = shuffleQuestions(lesson.quiz);
   const t = token();
-  lessonQuizTokens.set(t, { userId: req.user.id, lessonId: lesson.id, answers, optionCounts: questions.map(q => q.options.length), issuedAt: Date.now(), used: false });
+  lessonQuizTokens.set(t, { userId: req.user.id, lessonId: lesson.id, answers, questions, optionCounts: questions.map(q => q.options.length), issuedAt: Date.now(), used: false });
   res.json({ lessonId: lesson.id, title: lesson.title, courseId: lesson.courseId, questions, token: t, passMark: '3/3' });
 });
 app.post('/api/lessons/:lessonId/quiz/submit', requireAuth, (req, res) => {
@@ -506,7 +606,11 @@ app.post('/api/lessons/:lessonId/quiz/submit', requireAuth, (req, res) => {
   if (!Array.isArray(answers) || answers.length !== lesson.quiz.length) return res.status(400).json({ error: 'Answers must match the ' + lesson.quiz.length + ' issued questions.' });
   if (answers.some((a, i) => !Number.isInteger(a) || a < 0 || a >= issued.optionCounts[i])) return res.status(400).json({ error: 'Each answer must be a valid option index for its question.' });
   let score = 0;
-  const results = lesson.quiz.map((q, i) => { const ok = answers[i] === issued.answers[i]; if (ok) score++; return { question: q.q, chosen: answers[i], correct: issued.answers[i], ok, explanation: q.explanation }; });
+  // Results are built from the ISSUED (shuffled) questions, not the
+  // original lesson order — the ok/chosen/correct values are positional
+  // in issued order (FINDINGS-1: building them from lesson.quiz showed
+  // one question's text with another question's ✅/❌).
+  const results = issued.questions.map((q, i) => { const ok = answers[i] === issued.answers[i]; if (ok) score++; return { question: q.q, chosen: answers[i], correct: issued.answers[i], ok, explanation: q.explanation }; });
   const passed = score === lesson.quiz.length; // 3/3
   const attempt = { id: uid('lq'), userId: req.user.id, lessonId: lesson.id, score, total: lesson.quiz.length, pct: Math.round(score / lesson.quiz.length * 100), passed, answers: answers.slice(), at: new Date().toISOString() };
   db.lessonQuizAttempts.push(attempt);
@@ -528,7 +632,7 @@ app.get('/api/courses/:courseId/assessment', requireAuth, (req, res) => {
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const { questions, answers } = shuffleQuestions(course.assessment.questions);
   const t = token();
-  assessmentTokens.set(t, { userId: req.user.id, courseId: course.id, answers, optionCounts: questions.map(q => q.options.length), issuedAt: Date.now(), used: false });
+  assessmentTokens.set(t, { userId: req.user.id, courseId: course.id, answers, questions, optionCounts: questions.map(q => q.options.length), issuedAt: Date.now(), used: false });
   res.json({ courseId: course.id, title: course.assessment.title, passMark: course.assessment.passMark,
     timeLimitMinutes: course.assessment.timeLimitMinutes, questions, token: t });
 });
@@ -546,7 +650,10 @@ app.post('/api/courses/:courseId/assessment/submit', requireAuth, (req, res) => 
   if (!Array.isArray(answers) || answers.length !== course.assessment.questions.length) return res.status(400).json({ error: 'Answers must match the ' + course.assessment.questions.length + ' issued questions.' });
   if (answers.some((a, i) => !Number.isInteger(a) || a < 0 || a >= issued.optionCounts[i])) return res.status(400).json({ error: 'Each answer must be a valid option index for its question.' });
   let score = 0;
-  const results = course.assessment.questions.map((q, i) => { const ok = answers[i] === issued.answers[i]; if (ok) score++; return { question: q.q, lessonId: q.lessonId, chosen: answers[i], correct: issued.answers[i], ok, explanation: q.explanation }; });
+  // Same FINDINGS-1 fix as the lesson quiz: build results from the ISSUED
+  // (shuffled) questions, so each row's lessonId — used by the frontend's
+  // "Review this lesson" button — belongs to the question actually answered.
+  const results = issued.questions.map((q, i) => { const ok = answers[i] === issued.answers[i]; if (ok) score++; return { question: q.q, lessonId: q.lessonId, chosen: answers[i], correct: issued.answers[i], ok, explanation: q.explanation }; });
   const total = course.assessment.questions.length;
   const pct = Math.round(score / total * 100);
   const passed = pct >= (course.assessment.passMark || db.settings.quizPassMark || 70);
@@ -750,7 +857,7 @@ const KB3 = [
 // No embeddings, no vector database: retrieval scores lesson passages by
 // keyword overlap with the question (title matches weigh 3x). Sources are
 // always real lessons from lessons.js — nothing is invented.
-const RETRIEVE_STOP = new Set('what,how,why,when,where,who,which,that,this,these,those,with,from,about,into,does,doing,explai,please,tell,show,give,more,again,simple,easy,short,long,detail,step,steps,guide,learn,teach,understand,mean,means,the,and,for,are,was,were,been,have,has,your,you,can,could,would,should,there,their,them,then,than,also,just,like,very,only,into,over,under,after,before'.split(','));
+const RETRIEVE_STOP = new Set('what,how,why,when,where,who,which,that,this,these,those,with,from,about,into,does,doing,explain,explains,explained,its,please,tell,show,give,more,again,simple,easy,short,long,detail,step,steps,guide,learn,teach,understand,mean,means,the,and,for,are,was,were,been,have,has,your,you,can,could,would,should,there,their,them,then,than,also,just,like,very,only,into,over,under,after,before'.split(','));
 function lessonPassages() {
   const out = [];
   for (const l of ALL_LESSONS) {
@@ -770,15 +877,20 @@ function retrieveLessons(message, n = 3) {
   const scored = LESSON_PASSAGES.map(p => {
     const low = p.text.toLowerCase();
     const titleLow = p.title.toLowerCase();
-    let score = 0;
+    let score = 0, raw = 0, titleHits = 0;
     for (const t of toks) {
       const inTitle = titleLow.includes(t);
       const count = low.split(t).length - 1;
-      if (inTitle) score += 3;
-      if (count) score += Math.min(count, 3);
+      if (inTitle) { score += 3; titleHits++; }
+      if (count) { score += Math.min(count, 3); raw += count; }
     }
-    return { lessonId: p.lessonId, title: p.title, module: p.module, text: p.text, score };
-  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+    return { lessonId: p.lessonId, title: p.title, module: p.module, text: p.text, score, raw, titleHits };
+  }).filter(x => x.score > 0)
+    // Tie-break (FINDINGS-6 B1): the capped score saturates (a passage
+    // mentioning "seo" 14 times tied one mentioning it 7 times), so ties
+    // resolve by raw (uncapped) token count, then by distinct question
+    // tokens matched in the title.
+    .sort((a, b) => b.score - a.score || b.raw - a.raw || b.titleHits - a.titleHits);
   return scored.slice(0, n);
 }
 function firstSentences(text, maxWords = 90) {
@@ -831,11 +943,56 @@ function lastTopicQuestion(hist, current) {
 }
 function tutorSources(entry, retrieved) {
   const out = [];
-  for (const r of (retrieved || []).slice(0, 2)) out.push({ type: 'lesson', text: r.module + ' — ' + r.title });
-  if (entry && !out.some(s => s.text.includes(entry.lesson.title))) out.push({ type: 'lesson', text: entry.lesson.module + ' — ' + entry.lesson.title });
+  if (entry) {
+    // The routed entry's lesson is the source of the answer text, so it
+    // is always cited FIRST (FINDINGS-6 B2). Its course title is used so
+    // the citation reads like the retrieved ones ("Introduction to SEO —
+    // What is SEO?").
+    const entryCourse = COURSE_OF_LESSON.get(entry.lesson.id);
+    const entryLabel = (entryCourse ? entryCourse.title : entry.lesson.module) + ' — ' + entry.lesson.title;
+    out.push({ type: 'lesson', text: entryLabel });
+    // At most ONE additional retrieved lesson, and only if it is topically
+    // related to the entry: same course as the entry lesson, or its title
+    // shares >= 2 distinct topical tokens with the entry's keys + lesson
+    // title. A single generic token ("types") never qualifies a citation.
+    const entryTokens = new Set(tokenize((entry.keys || []).join(' ') + ' ' + entry.lesson.title));
+    for (const r of (retrieved || [])) {
+      if (r.lessonId === entry.lesson.id) continue;
+      const rCourse = COURSE_OF_LESSON.get(r.lessonId);
+      const sameCourse = !!(rCourse && entryCourse && rCourse.id === entryCourse.id);
+      let shared = 0;
+      for (const t of new Set(tokenize(r.title))) if (entryTokens.has(t)) shared++;
+      if (sameCourse || shared >= 2) { out.push({ type: 'lesson', text: r.module + ' — ' + r.title }); break; }
+    }
+  } else {
+    for (const r of (retrieved || []).slice(0, 2)) out.push({ type: 'lesson', text: r.module + ' — ' + r.title });
+  }
   out.push({ type: 'verified', text: 'SearchGuru AI knowledge base — SEO / GEO / AEO guidelines taught in the lessons.' });
   out.push({ type: 'suggestion', text: 'Tutor suggestion — test it on your own site and check the result in Search Console before treating it as a rule.' });
   return out;
+}
+// Minimum-completeness guard for KB replies (FINDINGS-6 Fix 1): the reply
+// body must have >= 3 sentences (or a list with >= 3 items) AND the
+// entry's concrete example when it has one — never a bare one-liner.
+// When the body is short, the already-written entry.answer is appended;
+// the example is appended whenever it is missing (except for the Deep
+// dive branch, which the caller skips so its output is unchanged).
+function ensureTutorCompleteness(reply, entry) {
+  if (!entry) return reply;
+  let body = String(reply || '');
+  const countBody = t => {
+    const sentences = t.split(/(?<=[.!?])\s+/).filter(s => s.trim()).length;
+    const listItems = (t.match(/^\s*(?:[-•]|\d+\.)\s+/gm) || []).length;
+    return { sentences, listItems };
+  };
+  const c = countBody(body);
+  if (c.sentences < 3 && c.listItems < 3) {
+    if (entry.answer && !body.includes(entry.answer)) body += '\n\n' + entry.answer;
+    const c2 = countBody(body);
+    if (c2.sentences < 3 && c2.listItems < 3 && entry.detail && !body.includes(entry.detail)) body += '\n\n' + entry.detail;
+  }
+  if (entry.example && !body.includes(entry.example)) body += '\n\n**Example:** ' + entry.example;
+  return body;
 }
 function tutorNextStep(entry, retrieved) {
   const e = entry || (retrieved && retrieved[0] ? { lesson: { id: retrieved[0].lessonId, title: retrieved[0].title, module: retrieved[0].module }, task: 'Read this lesson and do its assignment.' } : KB3[0]);
@@ -894,8 +1051,8 @@ async function analyzeUrlPublic(url) {
   const checks = [
     { name: 'Title tag', ok: pg.titleLen >= 10 && pg.titleLen <= 70, detail: pg.title ? '"' + pg.title + '" (' + pg.titleLen + ' chars)' : 'Missing title tag' },
     { name: 'Meta description', ok: pg.metaLen >= 50 && pg.metaLen <= 160, detail: pg.meta ? pg.meta.slice(0, 120) + ' (' + pg.metaLen + ' chars)' : 'Missing meta description' },
-    { name: 'H1 heading', ok: pg.h1.length === 1, detail: pg.h1.length + ' H1 tag(s) found' },
-    { name: 'Headings structure', ok: pg.h2.length >= 1, detail: pg.h2.length + ' H2 headings' },
+    { name: 'H1 heading', ok: pg.h1Count === 1, detail: pg.h1Count + ' H1 tag(s) found' + (pg.h1Count > pg.h1.length ? ' (' + (pg.h1Count - pg.h1.length) + ' empty)' : '') },
+    { name: 'Headings structure', ok: pg.h2Count >= 1, detail: pg.h2Count + ' H2 headings' },
     { name: 'Image alt text', ok: pg.imgNoAlt === 0, detail: pg.imgCount + ' images, ' + pg.imgNoAlt + ' missing alt text' },
     { name: 'Internal links', ok: pg.internalLinks >= 3, detail: pg.internalLinks + ' internal links, ' + pg.externalLinks + ' external links' },
     { name: 'Mobile viewport', ok: pg.hasViewport, detail: pg.hasViewport ? 'Viewport meta tag present' : 'No viewport meta tag' },
@@ -906,13 +1063,13 @@ async function analyzeUrlPublic(url) {
   const passed = checks.filter(c => c.ok).length;
   const score = Math.round(passed / checks.length * 100);
   const fixes = checks.filter(c => !c.ok).map((c, i) => ({ priority: i < 2 ? 'High' : 'Medium', fix: 'Fix: ' + c.name + ' — ' + c.detail }));
-  return { ok: true, url: p.finalUrl, score, fetchMs, checks, fixes, summary: passed + ' of ' + checks.length + ' checks passed. Speed shown is measured fetch time (' + fetchMs + ' ms), not a PageSpeed score.', measured: { title: pg.title, titleLen: pg.titleLen, meta: pg.meta, metaLen: pg.metaLen, h1: pg.h1, h2Count: pg.h2.length, imgCount: pg.imgCount, imgNoAlt: pg.imgNoAlt, internalLinks: pg.internalLinks, externalLinks: pg.externalLinks, canonical: pg.canonical || null, hasViewport: pg.hasViewport, robotsMeta: pg.robotsMeta || null, schemaTypes: pg.schemaTypes, words: pg.words } };
+  return { ok: true, url: p.finalUrl, score, fetchMs, checks, fixes, summary: passed + ' of ' + checks.length + ' checks passed. Speed shown is measured fetch time (' + fetchMs + ' ms), not a PageSpeed score.', jsNote: 'Headings are read from the served HTML; headings added by client-side JavaScript are not seen.', measured: { title: pg.title, titleLen: pg.titleLen, meta: pg.meta, metaLen: pg.metaLen, h1: pg.h1, h1Count: pg.h1Count, h2Count: pg.h2Count, h3Count: pg.h3Count, h3Texts: pg.h3Texts, imgCount: pg.imgCount, imgNoAlt: pg.imgNoAlt, internalLinks: pg.internalLinks, externalLinks: pg.externalLinks, canonical: pg.canonical || null, hasViewport: pg.hasViewport, robotsMeta: pg.robotsMeta || null, schemaTypes: pg.schemaTypes, words: pg.words } };
 }
 function analysisToMarkdown(a) {
   let md = '## Website analysis: ' + a.url + '\n\n**Score: ' + a.score + '/100** — ' + a.summary + '\n';
   for (const c of a.checks) md += '\n- ' + (c.ok ? '✅' : '❌') + ' **' + c.name + ':** ' + c.detail;
   if (a.fixes && a.fixes.length) { md += '\n\n### Fix plan\n'; for (const f of a.fixes) md += '\n- [' + f.priority + '] ' + f.fix; }
-  md += '\n\n*Checked on the live page: title, meta description, headings, image alt text, links, viewport, canonical tag, structured data and content depth. Not measured here: search rankings, backlink counts, Core Web Vitals (use PageSpeed Insights), and mentions on other sites.*';
+  md += '\n\n*Checked on the live page: title, meta description, headings, image alt text, links, viewport, canonical tag, structured data and content depth. Headings are read from the served HTML; headings added by client-side JavaScript are not seen. Not measured here: search rankings, backlink counts, Core Web Vitals (use PageSpeed Insights), and mentions on other sites.*';
   return md;
 }
 
@@ -1069,10 +1226,16 @@ app.post('/api/tutor', requireAuth, async (req, res) => {
   let reply;
   if (wantsExample && entry.example) reply = entry.answer + '\n\n**Example:** ' + entry.example;
   else if (isDetail) reply = entry.answer + (entry.detail ? '\n\n' + entry.detail : '\n\nTry it today: ' + entry.task);
-  else if (isShort) reply = entry.short || entry.answer;
+  else if (isShort) reply = (entry.short || entry.answer) + (entry.example ? '\n\n**Example:** ' + entry.example : '');
   else reply = entry.answer;
   if (wantsExample && !entry.example && entry.detail) reply += '\n\n' + entry.detail;
   if (lang === 'roman-urdu' && entry.ur) reply = entry.ur + (isShort ? '' : '\n\n' + reply);
+  // Completeness guard (FINDINGS-6 Fix 1): never a bare one-liner — the
+  // body must have >= 3 sentences (or a >= 3-item list) plus the example
+  // when the entry has one; a still-short body falls back to entry.answer.
+  // The Deep dive branch is already complete and is left untouched, and
+  // the same guard covers the Roman-Urdu composition above.
+  if (!isDetail) reply = ensureTutorCompleteness(reply, entry);
   if (mode === 'Exam coach') reply += '\n\nQuick check for you: can you explain "' + entry.lesson.title + '" in your own words?';
   else reply += '\n\nWant me to go deeper on this, or try a related topic?';
   res.json({ reply, source: 'knowledge-base', specialist: entry.specialist, sources: tutorSources(entry, retrieved), nextStep: tutorNextStep(entry, retrieved), followUps: followUpsFor(entry), retrieved: retrieved.map(r => ({ lessonId: r.lessonId, lessonTitle: r.title, moduleTitle: r.module })), docAnalysis });
@@ -1084,9 +1247,13 @@ app.post('/api/tutor', requireAuth, async (req, res) => {
 // survives a browser change.
 app.get('/api/tutor/conversations', requireAuth, (req, res) => {
   const list = (db.conversations || []).filter(c => c.userId === req.user.id)
-    .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
-    .map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, messages: c.messages || [] }));
-  res.json({ conversations: list });
+    .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+  // ?summary=1 (FINDINGS-3 R3): the dashboard only uses titles/dates, so
+  // the full message history is not sent on every dashboard load. The
+  // full-detail shape (with messages) is the default and stays for the
+  // tutor sync and Settings views.
+  if (req.query.summary === '1') return res.json({ conversations: list.map(c => ({ id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, messageCount: (c.messages || []).length })) });
+  res.json({ conversations: list.map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, messages: c.messages || [] })) });
 });
 app.post('/api/tutor/conversations', requireAuth, (req, res) => {
   const { id, title, messages } = req.body || {};
@@ -1242,7 +1409,11 @@ app.post('/api/competitor', requireAuth, async (req, res) => {
       const chk2 = await assertPublicUrl(r.url || url); // re-check after redirects (H8)
       if (!chk2.ok) { out.push({ url, ok: false, error: 'Redirected to a blocked address: ' + chk2.reason }); continue; }
       const html = await r.text();
-      out.push({ url, ok: true, title: (html.match(/<title[^>]*>([^<]*)<\/title>/i) || ['', ''])[1], h1: (html.match(/<h1[^>]*>/gi) || []).length, words: stripTags(html).split(/\s+/).filter(Boolean).length, hasSchema: /application\/ld\+json/i.test(html) });
+      // H1 counting aligned with parsePage (FINDINGS-5 §1.5.5): same
+      // comment/script stripping and tag count, so audit and competitor
+      // agree on the same page.
+      const pg = parsePage(html, r.url || url);
+      out.push({ url, ok: true, title: pg.title, h1: pg.h1Count, words: pg.words, hasSchema: pg.schemaTypes.length > 0 });
     } catch (e) { out.push({ url, ok: false, error: String(e.message || e) }); }
   }
   const rep = createReport(req.user.id, { type: 'competitor', tool: 'competitor', title: 'Competitor check: ' + urls.slice(0, 3).join(', '), url: urls[0], score: null, summary: out.filter(o => o.ok).length + ' of ' + out.length + ' competitor URLs fetched. On-page signals only; no backlink counts.', results: { results: out } });
@@ -1350,6 +1521,13 @@ app.get('/api/reports', requireAuth, (req, res) => {
   if (req.query.type) list = list.filter(r => r.type === req.query.type);
   if (req.query.q) { const q = String(req.query.q).toLowerCase(); list = list.filter(r => ((r.title || '') + ' ' + (r.url || '') + ' ' + (r.topic || '')).toLowerCase().includes(q)); }
   list = list.sort((a, b) => req.query.sort === 'oldest' ? new Date(a.createdAt) - new Date(b.createdAt) : new Date(b.createdAt) - new Date(a.createdAt));
+  // ?summary=1 (FINDINGS-3 R3): the dashboard only uses id/url/score/date/
+  // type/title, so the (up to 200 KB each) full `results` are not sent on
+  // every dashboard load. Default stays full for Reports and audit history.
+  if (req.query.summary === '1') {
+    const limit = Math.max(1, Math.min(200, parseInt(req.query.limit || '50', 10) || 50));
+    return res.json({ reports: list.slice(0, limit).map(r => ({ id: r.id, type: r.type, tool: r.tool, title: r.title, url: r.url, topic: r.topic, score: r.score, createdAt: r.createdAt, projectId: r.projectId, previousScore: r.previousScore })) });
+  }
   res.json({ reports: list });
 });
 function reportFindings(r) {
@@ -1455,23 +1633,38 @@ function visibleText(html) {
   return stripTags(html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')).replace(/\s+/g, ' ').trim();
 }
 function parsePage(html, baseUrl) {
-  const pick = re => { const m = html.match(re); return m ? m[1].trim() : ''; };
+  // Attribute values may be double-quoted, single-quoted or unquoted
+  // (FINDINGS-5 Flaw E: real pages use <meta name=viewport> and
+  // <html lang=en>). pick returns the first defined capture group, so
+  // the quoted/unquoted alternations below all work through it.
+  const pick = re => { const m = html.match(re); if (!m) return ''; for (let i = 1; i < m.length; i++) if (m[i] !== undefined) return m[i].trim(); return ''; };
   const title = pick(/<title[^>]*>([^<]*)<\/title>/i);
-  const meta = pick(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i) || pick(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i);
-  const h1Texts = [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi)].map(m => stripTags(m[1]).trim()).filter(Boolean);
-  const h2Texts = [...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)].map(m => stripTags(m[1]).trim()).filter(Boolean);
-  const h3Count = (html.match(/<h3[^>]*>/gi) || []).length;
+  const meta = pick(/<meta[^>]*name\s*=\s*(?:"description"|'description'|description)[^>]*content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i) || pick(/<meta[^>]*content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*name\s*=\s*(?:"description"|'description'|description)/i);
+  // Strip HTML comments and <script>/<style> contents before heading
+  // matching (Flaw C): a heading inside a comment or script is not a
+  // heading on the page. Schema extraction below still uses the raw html.
+  const cleaned = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ');
+  // Tag count and non-empty-text count are separate (Flaws A/B/D): an
+  // empty <h1></h1> still counts as a tag, an unclosed <h1> is counted by
+  // its opening tag, and H3 uses the same count-plus-texts pair as H1/H2.
+  // The texts are only for display; the counts are what checks report.
+  const h1Count = (cleaned.match(/<h1[^>]*>/gi) || []).length;
+  const h1Texts = [...cleaned.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi)].map(m => stripTags(m[1]).trim()).filter(Boolean);
+  const h2Count = (cleaned.match(/<h2[^>]*>/gi) || []).length;
+  const h2Texts = [...cleaned.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)].map(m => stripTags(m[1]).trim()).filter(Boolean);
+  const h3Count = (cleaned.match(/<h3[^>]*>/gi) || []).length;
+  const h3Texts = [...cleaned.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/gi)].map(m => stripTags(m[1]).trim()).filter(Boolean);
   const imgs = [...html.matchAll(/<img[^>]*>/gi)].map(m => m[0]);
   const links = [];
-  for (const m of html.matchAll(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const href = m[1].trim();
+  for (const m of html.matchAll(/<a\s[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = (m[1] || m[2] || m[3] || '').trim();
     if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) continue;
     let abs = href, internal = false;
     try { const u = new URL(href, baseUrl); abs = u.href; internal = u.hostname === new URL(baseUrl).hostname; } catch { continue; }
-    links.push({ href: abs, text: stripTags(m[2]).trim().slice(0, 60), internal });
+    links.push({ href: abs, text: stripTags(m[4]).trim().slice(0, 60), internal });
   }
   const schemas = [];
-  for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const m of html.matchAll(/<script[^>]*type\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json)[^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const j = JSON.parse(m[1]);
       const types = [];
@@ -1487,13 +1680,13 @@ function parsePage(html, baseUrl) {
   const firstPara = paras[0] || '';
   return {
     title, titleLen: title.length, meta, metaLen: meta.length,
-    h1: h1Texts, h2: h2Texts, h3Count,
+    h1: h1Texts, h1Count, h2: h2Texts, h2Count, h3Count, h3Texts,
     imgCount: imgs.length, imgNoAlt: imgs.filter(i => !/alt\s*=/i.test(i)).length,
     links, internalLinks: links.filter(l => l.internal).length, externalLinks: links.filter(l => !l.internal).length,
-    canonical: pick(/<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["']/i) || pick(/<link[^>]*href=["']([^"']+)["'][^>]*rel=["']canonical["']/i),
-    hasViewport: /name=["']viewport["']/i.test(html),
-    robotsMeta: pick(/<meta[^>]*name=["']robots["'][^>]*content=["']([^"']*)["']/i),
-    lang: pick(/<html[^>]*lang=["']([^"']+)["']/i),
+    canonical: pick(/<link[^>]*rel\s*=\s*(?:"canonical"|'canonical'|canonical)[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i) || pick(/<link[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*rel\s*=\s*(?:"canonical"|'canonical'|canonical)/i),
+    hasViewport: /<meta[^>]*name\s*=\s*(?:"viewport"|'viewport'|viewport)/i.test(html),
+    robotsMeta: pick(/<meta[^>]*name\s*=\s*(?:"robots"|'robots'|robots)[^>]*content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i),
+    lang: pick(/<html[^>]*lang\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i),
     schemas, schemaTypes: [...new Set(schemas.flatMap(s => s.types))],
     words: words.length, sentences: sentences.length, paras,
     firstPara, firstParaWords: firstPara ? firstPara.split(/\s+/).filter(Boolean).length : 0,
@@ -1582,12 +1775,13 @@ app.post('/api/tools/page', requireAuth, async (req, res) => {
     return toolReply(res, tool, p.finalUrl, R, top.length ? 'Top keyword "' + top[0][0] + '" at ' + (top[0][1] / Math.max(total, 1) * 100).toFixed(2) + '% density · ' + total + ' words analysed.' : 'Not enough text on the page to measure density.', { measured: { totalWords: total, top: top.map(([w, c]) => ({ word: w, count: c, density: +(c / Math.max(total, 1) * 100).toFixed(2) })) } });
   }
   if (tool === 'headings') {
-    R.push(finding(pg.h1.length === 1 ? 'good' : 'critical', 'H1 heading', pg.h1.length === 1 ? 'Exactly one H1: "' + pg.h1[0] + '"' : pg.h1.length + ' H1 tags found' + (pg.h1.length ? ': ' + pg.h1.map(h => '"' + h + '"').join(', ') : '.'), pg.h1.length === 1 ? 'No action needed.' : 'Use exactly one H1 per page, stating the page topic.'));
-    R.push(finding(pg.h2.length >= 1 ? 'good' : 'warning', 'H2 headings', pg.h2.length + ' H2 headings: ' + (pg.h2.slice(0, 5).join(' | ') || '(none)'), pg.h2.length >= 1 ? 'Headings outline the page well.' : 'Break the content into sections with descriptive H2 headings.'));
-    R.push(finding(pg.h3Count >= 0 ? 'info' : 'info', 'H3 headings', pg.h3Count + ' H3 headings.', 'Use H3s only under a matching H2 — do not skip heading levels (H1 → H3).'));
-    const empty = [...pg.h1, ...pg.h2].filter(h => !h.trim()).length;
+    R.push(finding(pg.h1Count === 1 ? 'good' : 'critical', 'H1 heading', pg.h1Count === 1 ? 'Exactly one H1: "' + pg.h1[0] + '"' : pg.h1Count + ' H1 tags found' + (pg.h1Count ? ': ' + pg.h1.map(h => '"' + h + '"').join(', ') : '.'), pg.h1Count === 1 ? 'No action needed.' : 'Use exactly one H1 per page, stating the page topic.'));
+    R.push(finding(pg.h2Count >= 1 ? 'good' : 'warning', 'H2 headings', pg.h2Count + ' H2 headings: ' + (pg.h2.slice(0, 5).join(' | ') || '(none)'), pg.h2Count >= 1 ? 'Headings outline the page well.' : 'Break the content into sections with descriptive H2 headings.'));
+    R.push(finding('info', 'H3 headings', pg.h3Count + ' H3 headings.', 'Use H3s only under a matching H2 — do not skip heading levels (H1 → H3).'));
+    // Empty headings: tag exists but carries no text (count minus non-empty texts).
+    const empty = (pg.h1Count - pg.h1.length) + (pg.h2Count - pg.h2.length) + (pg.h3Count - pg.h3Texts.length);
     if (empty) R.push(finding('warning', 'Empty headings', empty + ' heading tag(s) with no text.', 'Remove empty heading tags or fill them with real text.'));
-    return toolReply(res, tool, p.finalUrl, R, pg.h1.length + ' H1 · ' + pg.h2.length + ' H2 · ' + pg.h3Count + ' H3.', { measured: { h1: pg.h1, h2: pg.h2, h3Count: pg.h3Count } });
+    return toolReply(res, tool, p.finalUrl, R, pg.h1Count + ' H1 · ' + pg.h2Count + ' H2 · ' + pg.h3Count + ' H3.', { measured: { h1: pg.h1, h1Count: pg.h1Count, h2: pg.h2, h2Count: pg.h2Count, h3Count: pg.h3Count, h3Texts: pg.h3Texts } });
   }
   if (tool === 'broken-links') {
     const unique = [...new Map(pg.links.map(l => [l.href, l])).values()];
@@ -1831,11 +2025,11 @@ app.post('/api/admin/lesson', requireAdmin, (req, res) => {
   const moduleId = req.body.moduleId || (courseId ? '' : 'm1');
   const resolvedCourse = courseId || (moduleId ? (LEGACY_FIRST_COURSE[moduleId] || null) : null);
   const l = { id: 'cl' + Date.now(), title: req.body.title, content: req.body.content || '', moduleId, courseId: resolvedCourse, status: req.body.status || 'pending', at: new Date().toISOString() };
-  db.customLessons.push(l); saveDb(db); res.json({ lesson: l });
+  db.customLessons.push(l); saveDb(db); invalidateCurriculumCache(); res.json({ lesson: l });
 });
 app.post('/api/admin/lesson/:id/:action', requireAdmin, (req, res) => {
   const l = db.customLessons.find(x => x.id === req.params.id); if (!l) return res.status(404).json({ error: 'Not found' });
-  l.status = req.params.action === 'approve' ? 'approved' : req.params.action === 'reject' ? 'rejected' : 'pending'; saveDb(db); res.json({ lesson: l });
+  l.status = req.params.action === 'approve' ? 'approved' : req.params.action === 'reject' ? 'rejected' : 'pending'; saveDb(db); invalidateCurriculumCache(); res.json({ lesson: l });
 });
 app.get('/api/admin/backup', requireAdmin, (req, res) => {
   const copy = JSON.parse(JSON.stringify(db)); delete copy.adminTokens; copy.users.forEach(u => { delete u.hash; delete u.salt; });
@@ -1876,7 +2070,7 @@ app.delete('/api/admin/records/:collection/:id', requireAdmin, (req, res) => {
   if (col === 'dailyOverrides') db[col] = db[col].filter(d => d.date !== req.params.id);
   else db[col] = (db[col] || []).filter(x => x.id !== req.params.id);
   if ((db[col] || []).length === before) return res.status(404).json({ error: 'Record not found.' });
-  saveDb(db); res.json({ ok: true });
+  saveDb(db); if (col === 'customLessons') invalidateCurriculumCache(); res.json({ ok: true });
 });
 app.post('/api/admin/reset-progress/:id', requireAdmin, (req, res) => {
   const u = db.users.find(x => x.id === req.params.id);
