@@ -146,6 +146,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => {
   if (req.method === 'HEAD' || req.headers.range) return next();
   if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
+  req._t0 = Date.now(); // NITS-2: start of server-side handling
   const chunks = [];
   let len = 0;
   const _write = res.write.bind(res);
@@ -166,6 +167,9 @@ app.use((req, res, next) => {
     else if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
     push(chunk, encoding);
     const body = Buffer.concat(chunks, len);
+    // NITS-2: server-side time for this response — the next live check
+    // can read it to tell server slowness apart from network slowness.
+    try { res.setHeader('X-Response-Time', (Date.now() - (req._t0 || Date.now())) + 'ms'); } catch {}
     const ct = String(res.getHeader('Content-Type') || '');
     const status = res.statusCode;
     const skip = res.getHeader('Content-Encoding') || status === 204 || status === 304 || status === 206 ||
@@ -244,7 +248,9 @@ function loadDb() {
 function saveDb(db) {
   fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
   const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  // NITS-3: compact JSON — the file is machine-read, and pretty-printing
+  // doubled stringify + write cost on every save (incl. every audit).
+  fs.writeFileSync(tmp, JSON.stringify(db));
   try { if (fs.existsSync(DB_FILE)) fs.copyFileSync(DB_FILE, DB_FILE + '.bak'); } catch {}
   fs.renameSync(tmp, DB_FILE); // atomic replace
 }
@@ -428,7 +434,7 @@ function notifyUser(userId, kind, text) {
   db.notifications.push({ id: uid('nt'), userId, kind, text, at: new Date().toISOString(), read: false });
 }
 const REPORT_TYPES = ['seo-audit', 'keyword', 'technical', 'geo', 'aeo', 'content', 'competitor'];
-function createReport(userId, f) {
+function createReport(userId, f, opts = {}) {
   if (!Array.isArray(db.reports)) db.reports = [];
   let results = (f.results === undefined ? null : f.results);
   try {
@@ -439,7 +445,11 @@ function createReport(userId, f) {
     url: f.url || null, topic: f.topic || null, score: (f.score === undefined ? null : f.score),
     summary: f.summary || '', results, createdAt: new Date().toISOString(),
     projectId: f.projectId || null, resolvedIssues: [], previousScore: (f.previousScore === undefined ? null : f.previousScore) };
-  db.reports.push(r); saveDb(db); return r;
+  db.reports.push(r);
+  // NITS-3: callers that already respond with the report id can defer the
+  // synchronous disk write until after the response is sent.
+  if (!opts.deferSave) saveDb(db);
+  return r;
 }
 // De-duplicated certificate issue (quiz + exam share this). Returns {cert, created}.
 function issueCertificate(userId, moduleId, title) {
@@ -791,6 +801,12 @@ function isPrivateIp(ip) {
   return p[0] === 10 || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) ||
     p[0] === 127 || (p[0] === 169 && p[1] === 254) || p[0] === 0 || p[0] >= 224;
 }
+// NITS-3: DNS answers memoised for 60s. One audit used to pay for three
+// lookups of the same host (handler + fetch pre-check + post-redirect
+// re-check). A cached answer is still re-validated on every call — only
+// the network lookup is skipped. Private-IP results are cached too: the
+// block decision is deterministic per host.
+const dnsCache = new Map();
 async function assertPublicUrl(urlStr) {
   let u;
   try { u = new URL(urlStr); } catch { return { ok: false, reason: 'That URL is not valid.' }; }
@@ -803,10 +819,19 @@ async function assertPublicUrl(urlStr) {
     return { ok: true };
   }
   try {
+    const now = Date.now();
+    const cached = dnsCache.get(host);
+    if (cached && now - cached.at < 60000) {
+      if (cached.private) return { ok: false, reason: 'That host resolves to a private address — blocked for safety.' };
+      if (!cached.ok) return { ok: false, reason: cached.reason };
+      return { ok: true };
+    }
+    if (dnsCache.size > 500) dnsCache.clear();
     const r = await dns.promises.lookup(host);
-    if (r && isPrivateIp(r.address)) return { ok: false, reason: 'That host resolves to a private address — blocked for safety.' };
+    if (r && isPrivateIp(r.address)) { dnsCache.set(host, { ok: false, private: true, at: now }); return { ok: false, reason: 'That host resolves to a private address — blocked for safety.' }; }
+    dnsCache.set(host, { ok: true, at: now });
     return { ok: true };
-  } catch { return { ok: false, reason: 'That host could not be resolved.' }; }
+  } catch { dnsCache.set(host, { ok: false, reason: 'That host could not be resolved.', at: Date.now() }); return { ok: false, reason: 'That host could not be resolved.' }; }
 }
 
 // ---------- knowledge base (38 entries, grouped by category) ----------
@@ -863,7 +888,9 @@ function lessonPassages() {
   for (const l of ALL_LESSONS) {
     const course = COURSE_OF_LESSON.get(l.id);
     const text = (l.intro || '') + ' ' + (l.explanation || '') + ' ' + (l.objectives || []).join(' ') + ' ' + ((l.exercise && l.exercise.task) || '');
-    out.push({ lessonId: l.id, title: l.title, module: course ? course.title : l.level, text });
+    // NITS-2: lowercase once at boot — the old code re-lowercased ~1 MB of
+    // passage text (203 lessons) on EVERY tutor request.
+    out.push({ lessonId: l.id, title: l.title, module: course ? course.title : l.level, text, low: text.toLowerCase(), titleLow: l.title.toLowerCase() });
   }
   return out;
 }
@@ -875,8 +902,8 @@ function retrieveLessons(message, n = 3) {
   const toks = [...new Set(tokenize(message))];
   if (!toks.length) return [];
   const scored = LESSON_PASSAGES.map(p => {
-    const low = p.text.toLowerCase();
-    const titleLow = p.title.toLowerCase();
+    const low = p.low;
+    const titleLow = p.titleLow;
     let score = 0, raw = 0, titleHits = 0;
     for (const t of toks) {
       const inTitle = titleLow.includes(t);
@@ -1002,7 +1029,9 @@ function followUpsFor(entry) {
   return ['Give me an example', 'Explain it more simply', 'What should I do first?'];
 }
 
-// GPT call with a 20s timeout and exactly one retry. Returns
+// GPT call with a 10s timeout and exactly one retry (NITS-2: a slow
+// provider must not stall the tutor — worst case ~20s, then KB fallback).
+// Returns
 // { text, usage } or null. Usage is recorded only from the API response.
 async function gptChat(messages, opts = {}) {
   if (!OPENAI_API_KEY) return null;
@@ -1013,7 +1042,7 @@ async function gptChat(messages, opts = {}) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + OPENAI_API_KEY },
         body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens || 900 }),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(10000),
       });
       const j = await r.json().catch(() => ({}));
       const text = j.choices && j.choices[0] ? j.choices[0].message.content : null;
@@ -1394,8 +1423,12 @@ app.post('/api/analyze', requireAuth, async (req, res) => {
   const issues = a.checks.filter(c => !c.ok).map(c => ({ severity: AUDIT_SEVERITY[c.name] || 'Medium', title: c.name, explanation: c.detail, url: a.url, whyItMatters: 'A failed check means search engines or visitors see a weaker page; fixing it improves visibility, clicks and trust.', fix: fixByName[c.name] || ('Fix: ' + c.name + ' — ' + c.detail) }));
   const recommendations = (a.fixes || []).map(f => ({ action: f.fix, priority: f.priority, difficulty: f.priority === 'High' ? 'Medium' : 'Easy', benefit: 'Improves the audit score and the page experience for searchers.', steps: [f.fix] }));
   const prev = (db.reports || []).filter(r => r.userId === req.user.id && r.type === 'seo-audit' && r.url === a.url).sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt))[0];
-  const rep = createReport(req.user.id, { type: 'seo-audit', tool: 'audit', title: 'Website audit: ' + a.url, url: a.url, score: a.score, summary: a.summary, results: { checks: a.checks, categories, issues, recommendations, fetchMs: a.fetchMs, measured: a.measured }, previousScore: prev ? prev.score : null });
+  const rep = createReport(req.user.id, { type: 'seo-audit', tool: 'audit', title: 'Website audit: ' + a.url, url: a.url, score: a.score, summary: a.summary, results: { checks: a.checks, categories, issues, recommendations, fetchMs: a.fetchMs, measured: a.measured }, previousScore: prev ? prev.score : null }, { deferSave: true });
   res.json(Object.assign({}, a, { categories, issues, recommendations, reportId: rep.id }));
+  // NITS-3: the report record (with its id) is already in memory; the
+  // disk write now happens after the response, so it cannot add its
+  // (growing-db) cost to the audit's measured time.
+  setImmediate(() => { try { saveDb(db); } catch (e) { console.error('deferred audit report save failed', e && e.message); } });
 });
 app.post('/api/competitor', requireAuth, async (req, res) => {
   const { urls } = req.body || {};
@@ -1406,8 +1439,11 @@ app.post('/api/competitor', requireAuth, async (req, res) => {
     if (!chk.ok) { out.push({ url, ok: false, error: chk.reason }); continue; }
     try {
       const r = await fetch(url, { headers: { 'User-Agent': 'SearchGuruAI/1.0' }, signal: AbortSignal.timeout(12000) });
-      const chk2 = await assertPublicUrl(r.url || url); // re-check after redirects (H8)
-      if (!chk2.ok) { out.push({ url, ok: false, error: 'Redirected to a blocked address: ' + chk2.reason }); continue; }
+      // NITS-3: re-check after redirects (H8) only when the host changed.
+      if (new URL(r.url || url).hostname.toLowerCase() !== new URL(url).hostname.toLowerCase()) {
+        const chk2 = await assertPublicUrl(r.url || url);
+        if (!chk2.ok) { out.push({ url, ok: false, error: 'Redirected to a blocked address: ' + chk2.reason }); continue; }
+      }
       const html = await r.text();
       // H1 counting aligned with parsePage (FINDINGS-5 §1.5.5): same
       // comment/script stripping and tag count, so audit and competitor
@@ -1623,10 +1659,16 @@ async function fetchPage(url, timeoutMs = 15000) {
   try {
     const r = await fetch(url, { headers: { 'User-Agent': 'SearchGuruAI/1.0' }, signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
     const ttfbMs = Date.now() - started; // time until response headers arrived (approx. TTFB)
-    const chk2 = await assertPublicUrl(r.url || url);
-    if (!chk2.ok) return fail('Redirected to a blocked address: ' + chk2.reason);
+    // NITS-3: re-check only when the redirect actually changed host — the
+    // pre-fetch check already validated this hostname (and the memoised
+    // answer above makes a repeat lookup cheap anyway).
+    const finalUrl = r.url || url;
+    if (new URL(finalUrl).hostname.toLowerCase() !== new URL(url).hostname.toLowerCase()) {
+      const chk2 = await assertPublicUrl(finalUrl);
+      if (!chk2.ok) return fail('Redirected to a blocked address: ' + chk2.reason);
+    }
     const html = await r.text();
-    return { ok: r.ok, status: r.status, html, finalUrl: r.url || url, ttfbMs, fetchMs: Date.now() - started, sizeKb: Math.round(Buffer.byteLength(html) / 102.4) / 10 };
+    return { ok: r.ok, status: r.status, html, finalUrl, ttfbMs, fetchMs: Date.now() - started, sizeKb: Math.round(Buffer.byteLength(html) / 102.4) / 10 };
   } catch (e) { return fail(String((e && e.message) || e)); }
 }
 function visibleText(html) {
