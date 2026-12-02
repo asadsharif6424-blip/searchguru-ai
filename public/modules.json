@@ -1,117 +1,1553 @@
 {
   "generatedFrom": "lessons.js",
-  "modules": [
+  "version": 2,
+  "totalLevels": 3,
+  "totalCourses": 37,
+  "totalLessons": 203,
+  "totalMinutes": 2728,
+  "levels": [
     {
-      "id": "m1",
-      "title": "SEO Fundamentals",
-      "level": "Beginner",
-      "description": "What SEO is, how search engines work, and how people find content.",
-      "lessonCount": 6,
-      "lessonTitles": [
-        "What is SEO?",
-        "How Search Engines Work",
-        "Crawling, Indexing & Ranking",
-        "Search Intent",
-        "Keyword Research Basics",
-        "Competitor Analysis"
-      ],
-      "quizCount": 5
+      "id": "beginner",
+      "title": "Beginner",
+      "order": 1,
+      "courses": [
+        {
+          "id": "B01",
+          "title": "Introduction to Digital Marketing",
+          "level": "Beginner",
+          "description": "What digital marketing is, the main channels it uses, and how the customer journey and the marketing funnel shape every campaign.",
+          "prerequisites": [],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "What is digital marketing?",
+            "Digital marketing channels overview",
+            "SEO vs PPC vs social vs email",
+            "Organic vs paid traffic",
+            "The customer journey & marketing funnel"
+          ],
+          "estMinutes": 56,
+          "quizCount": 8
+        },
+        {
+          "id": "B02",
+          "title": "Introduction to SEO",
+          "level": "Beginner",
+          "description": "What SEO is, how it differs from paid search, the business value it brings, and how it fits into digital marketing as a whole.",
+          "prerequisites": [
+            "B01"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "What is SEO?",
+            "Organic vs paid search",
+            "Why SEO matters: benefits & business value",
+            "SEO vs SEM & PPC",
+            "How SEO fits into digital marketing"
+          ],
+          "estMinutes": 52,
+          "quizCount": 8
+        },
+        {
+          "id": "B03",
+          "title": "How Search Engines Work",
+          "level": "Beginner",
+          "description": "The search-engine landscape, how Google Search works end to end, and how to read a search results page and its features.",
+          "prerequisites": [
+            "B02"
+          ],
+          "lessonCount": 4,
+          "lessonTitles": [
+            "How Search Engines Work",
+            "The search-engine landscape: Google, Bing & others",
+            "How Google Search works end-to-end",
+            "Understanding SERPs & search features"
+          ],
+          "estMinutes": 49,
+          "quizCount": 8
+        },
+        {
+          "id": "B04",
+          "title": "Crawling, Indexing and Ranking",
+          "level": "Beginner",
+          "description": "Each stage of the search pipeline in depth: how Google discovers pages, how pages enter the index, how results are ordered, and what ranking factors mean.",
+          "prerequisites": [
+            "B03"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Crawling, Indexing & Ranking",
+            "Crawling explained: how Google discovers pages",
+            "Indexing explained: how pages enter the index",
+            "Ranking explained: how Google orders results",
+            "Ranking factors overview"
+          ],
+          "estMinutes": 63,
+          "quizCount": 8
+        },
+        {
+          "id": "B05",
+          "title": "Understanding Keywords",
+          "level": "Beginner",
+          "description": "What keywords are, how to research them, short-tail versus long-tail phrases, keyword types by intent, and how to brainstorm seed keywords.",
+          "prerequisites": [
+            "B02"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Keyword Research Basics",
+            "What is a keyword?",
+            "Short-tail vs long-tail keywords",
+            "Keyword types by intent",
+            "Seed keywords & brainstorming"
+          ],
+          "estMinutes": 56,
+          "quizCount": 8
+        },
+        {
+          "id": "B06",
+          "title": "Search Intent",
+          "level": "Beginner",
+          "description": "What searchers really want, the four intent types, how to match content to intent, and how to read intent from the results page.",
+          "prerequisites": [
+            "B05"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Search Intent",
+            "The four intent types: informational, navigational, commercial, transactional",
+            "Matching content to intent",
+            "Reading intent from the SERP",
+            "Intent signals & misclassified intent"
+          ],
+          "estMinutes": 61,
+          "quizCount": 8
+        },
+        {
+          "id": "B07",
+          "title": "Introduction to On-Page SEO",
+          "level": "Beginner",
+          "description": "Everything you control on the page itself: what on-page SEO is, title tags, meta descriptions, headings, images and URL structure.",
+          "prerequisites": [
+            "B02"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "What is on-page SEO?",
+            "Title Tags",
+            "Meta Descriptions",
+            "Heading Optimisation",
+            "Image SEO",
+            "URL structure & slugs"
+          ],
+          "estMinutes": 70,
+          "quizCount": 8
+        },
+        {
+          "id": "B08",
+          "title": "Introduction to Off-Page SEO",
+          "level": "Beginner",
+          "description": "What happens outside your site: backlinks, link quality, brand mentions and the other signals that build a site's reputation.",
+          "prerequisites": [
+            "B02"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "What is off-page SEO?",
+            "Backlink Strategies",
+            "Link quality: what makes a good backlink",
+            "Brand Mentions",
+            "Off-page signals beyond links"
+          ],
+          "estMinutes": 59,
+          "quizCount": 8
+        },
+        {
+          "id": "B09",
+          "title": "Introduction to Technical SEO",
+          "level": "Beginner",
+          "description": "The foundations that let search engines reach, read and render your site: what technical SEO is, how crawling and rendering work, mobile optimisation, mobile-first indexing and HTTPS.",
+          "prerequisites": [
+            "B03",
+            "B04"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "What is technical SEO?",
+            "How Google crawls & renders your site",
+            "Mobile Optimisation",
+            "Mobile-first indexing",
+            "HTTPS basics"
+          ],
+          "estMinutes": 56,
+          "quizCount": 8
+        },
+        {
+          "id": "B10",
+          "title": "Introduction to AEO",
+          "level": "Beginner",
+          "description": "Answer Engine Optimisation: what answer engines are, how answers differ from lists of links, and how answers are selected.",
+          "prerequisites": [
+            "B02"
+          ],
+          "lessonCount": 4,
+          "lessonTitles": [
+            "What is AEO?",
+            "What are answer engines?",
+            "AEO vs SEO: how answers differ from links",
+            "How answers are selected: an introduction"
+          ],
+          "estMinutes": 46,
+          "quizCount": 8
+        },
+        {
+          "id": "B11",
+          "title": "Introduction to GEO",
+          "level": "Beginner",
+          "description": "Generative Engine Optimisation: what generative engines are, how they differ from search, and how AI answers work at an introductory level.",
+          "prerequisites": [
+            "B02"
+          ],
+          "lessonCount": 4,
+          "lessonTitles": [
+            "What is GEO?",
+            "What are generative engines?",
+            "SEO vs GEO: links vs cited answers",
+            "How AI answers work: an introduction"
+          ],
+          "estMinutes": 46,
+          "quizCount": 8
+        }
+      ]
     },
     {
-      "id": "m2",
-      "title": "Technical SEO",
-      "level": "Intermediate",
-      "description": "Site architecture, sitemaps, speed, mobile, HTTPS and audits.",
+      "id": "intermediate",
+      "title": "Intermediate",
+      "order": 2,
+      "courses": [
+        {
+          "id": "I01",
+          "title": "Advanced Keyword Research",
+          "level": "Intermediate",
+          "description": "Go beyond basic keyword research: search volume, keyword difficulty, long-tail strategy, keyword mapping and a repeatable research workflow using Google Keyword Planner, Ahrefs and Semrush.",
+          "prerequisites": [
+            "B05",
+            "B06"
+          ],
+          "lessonCount": 7,
+          "lessonTitles": [
+            "Google Keyword Planner",
+            "Ahrefs & Semrush",
+            "Search volume & keyword difficulty",
+            "Long-tail keyword strategy",
+            "Keyword research workflow end-to-end",
+            "Keyword mapping to pages",
+            "Seasonality, trends & search demand"
+          ],
+          "estMinutes": 96,
+          "quizCount": 8
+        },
+        {
+          "id": "I02",
+          "title": "Keyword Clustering",
+          "level": "Intermediate",
+          "description": "Turn a flat keyword list into organised groups: clustering methods and tools, topic clusters and pillar pages, and a content plan built from clusters.",
+          "prerequisites": [
+            "I01"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "What is keyword clustering?",
+            "Clustering methods & tools",
+            "Topic clusters & pillar pages",
+            "From clusters to a content plan",
+            "Cluster QA & maintenance"
+          ],
+          "estMinutes": 64,
+          "quizCount": 8
+        },
+        {
+          "id": "I03",
+          "title": "Competitor Analysis",
+          "level": "Intermediate",
+          "description": "Learn from the sites already ranking: a competitor analysis framework, Domain Authority, SERP teardowns, and content-gap and keyword-gap analysis.",
+          "prerequisites": [
+            "B05",
+            "I01"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Competitor Analysis",
+            "Competitor analysis framework",
+            "Domain Authority",
+            "SERP competitor teardown",
+            "Content-gap analysis",
+            "Keyword-gap analysis"
+          ],
+          "estMinutes": 81,
+          "quizCount": 8
+        },
+        {
+          "id": "I04",
+          "title": "On-Page SEO Optimization",
+          "level": "Intermediate",
+          "description": "Take on-page SEO further: internal linking strategy, on-page audits, title and meta CTR optimisation, semantic relevance and content structure.",
+          "prerequisites": [
+            "B07"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Internal Linking",
+            "On-page audit walkthrough",
+            "Title & meta CTR optimisation",
+            "Semantic SEO & topical relevance on-page",
+            "Content structure & readability on-page"
+          ],
+          "estMinutes": 66,
+          "quizCount": 8
+        },
+        {
+          "id": "I05",
+          "title": "Technical SEO Auditing",
+          "level": "Intermediate",
+          "description": "Make sure search engines can crawl, understand and index your site: architecture, sitemaps and robots.txt, canonicals, HTTPS and redirects, and a full technical audit workflow.",
+          "prerequisites": [
+            "B09",
+            "B04"
+          ],
+          "lessonCount": 8,
+          "lessonTitles": [
+            "Website Architecture",
+            "XML Sitemaps & Robots.txt",
+            "Canonical URLs",
+            "HTTPS, Redirects & Audits",
+            "Technical audit workflow & prioritisation",
+            "Log-file basics & crawl diagnostics",
+            "Fixing crawl & indexation errors",
+            "Redirect mapping & migration checklist"
+          ],
+          "estMinutes": 111,
+          "quizCount": 8
+        },
+        {
+          "id": "I06",
+          "title": "Local SEO",
+          "level": "Intermediate",
+          "description": "Win customers nearby: what local SEO is, Google Business Profile, citations and NAP consistency, reviews, local keywords and measuring local results.",
+          "prerequisites": [
+            "B07",
+            "I04"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "What is local SEO?",
+            "Google Business Profile setup & optimisation",
+            "Local citations & NAP consistency",
+            "Local reviews strategy",
+            "Local keywords & local content",
+            "Measuring local SEO"
+          ],
+          "estMinutes": 73,
+          "quizCount": 8
+        },
+        {
+          "id": "I07",
+          "title": "Link Building Strategies",
+          "level": "Intermediate",
+          "description": "Earn links that matter: outreach, digital PR, a catalogue of techniques, broken-link building, prospecting and competitor backlink analysis.",
+          "prerequisites": [
+            "B08"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Link Building Outreach",
+            "Digital PR",
+            "Link-building techniques catalogue",
+            "Broken-link & resource-page building",
+            "Prospecting & qualifying link targets",
+            "Competitor Backlink Analysis"
+          ],
+          "estMinutes": 81,
+          "quizCount": 8
+        },
+        {
+          "id": "I08",
+          "title": "Content Optimization",
+          "level": "Intermediate",
+          "description": "Make content work harder: keyword placement, quality and E-E-A-T signals, matching intent, refreshing and pruning, briefs, and measuring content performance.",
+          "prerequisites": [
+            "B06",
+            "B07"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Content Optimisation & Keyword Placement",
+            "Content quality & E-E-A-T signals",
+            "Matching content to search intent",
+            "Content refresh, pruning & consolidation",
+            "Content briefs & outlines",
+            "Measuring content performance"
+          ],
+          "estMinutes": 75,
+          "quizCount": 8
+        },
+        {
+          "id": "I09",
+          "title": "Schema Markup",
+          "level": "Intermediate",
+          "description": "Help search engines understand your pages: structured data fundamentals, JSON-LD, Organisation, Article, Breadcrumb, FAQ, HowTo, Product and Review schema, and validation.",
+          "prerequisites": [
+            "B07",
+            "B10"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Schema Markup for Answers",
+            "Structured data fundamentals & JSON-LD",
+            "Organisation, Article & Breadcrumb schema",
+            "FAQ & HowTo schema",
+            "Product & Review schema",
+            "Testing & validating schema"
+          ],
+          "estMinutes": 73,
+          "quizCount": 8
+        },
+        {
+          "id": "I10",
+          "title": "Google Search Console",
+          "level": "Intermediate",
+          "description": "Master the free tool that shows how Google sees your site: setup, Performance, Coverage and indexing, Enhancements, and fixing errors.",
+          "prerequisites": [
+            "B09"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Google Search Console",
+            "GSC Performance report deep dive",
+            "Coverage & indexing reports",
+            "Enhancements & Core Web Vitals reports",
+            "GSC for keyword & page analysis",
+            "Fixing GSC errors: workflow"
+          ],
+          "estMinutes": 75,
+          "quizCount": 8
+        },
+        {
+          "id": "I11",
+          "title": "Google Analytics 4",
+          "level": "Intermediate",
+          "description": "Measure what visitors do after they arrive: GA4 setup and events, the reports that matter for SEO, traffic sources, landing pages, conversions and SEO ROI.",
+          "prerequisites": [
+            "B01"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Google Analytics 4",
+            "GA4 setup & events",
+            "GA4 reports that matter for SEO",
+            "Traffic sources & landing pages",
+            "Conversions & SEO ROI",
+            "GA4 + Search Console together"
+          ],
+          "estMinutes": 78,
+          "quizCount": 8
+        },
+        {
+          "id": "I12",
+          "title": "Answer Engine Optimization",
+          "level": "Intermediate",
+          "description": "Optimise for direct answers: how answer engines select answers, featured snippets, question keywords, FAQ optimisation, voice search, and measuring answer wins.",
+          "prerequisites": [
+            "B10",
+            "B06"
+          ],
+          "lessonCount": 7,
+          "lessonTitles": [
+            "How answer engines select answers",
+            "Featured Snippets",
+            "Question-Based Keywords",
+            "FAQ Optimisation",
+            "Voice & Conversational Search",
+            "AEO implementation workflow",
+            "Measuring featured-snippet & voice wins"
+          ],
+          "estMinutes": 90,
+          "quizCount": 8
+        },
+        {
+          "id": "I13",
+          "title": "Generative Engine Optimization",
+          "level": "Intermediate",
+          "description": "Optimise for AI search: how AI search discovers information, retrieval and grounding, content structure for AI visibility, entities and E-E-A-T, and a practical GEO workflow.",
+          "prerequisites": [
+            "B11",
+            "B10"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "How AI Search Discovers Information",
+            "Retrieval, RAG & grounding explained",
+            "Content Structure for AI Visibility",
+            "Entity Optimisation & E-E-A-T",
+            "Entity optimisation in practice",
+            "GEO content checklist & workflow"
+          ],
+          "estMinutes": 78,
+          "quizCount": 8
+        }
+      ]
+    },
+    {
+      "id": "advanced",
+      "title": "Advanced",
+      "order": 3,
+      "courses": [
+        {
+          "id": "A01",
+          "title": "Advanced Technical SEO",
+          "level": "Advanced",
+          "description": "Advanced technical SEO: Core Web Vitals in depth, JavaScript rendering, crawl-budget management, international SEO with hreflang, and site migrations without losing rankings.",
+          "prerequisites": [
+            "I05",
+            "I10"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Core Web Vitals & Speed",
+            "Advanced Core Web Vitals optimisation (LCP / INP / CLS)",
+            "JavaScript SEO & rendering",
+            "Crawl-budget management",
+            "International SEO & hreflang",
+            "Site migrations without losing rankings"
+          ],
+          "estMinutes": 90,
+          "quizCount": 8
+        },
+        {
+          "id": "A02",
+          "title": "Enterprise SEO",
+          "level": "Advanced",
+          "description": "SEO inside large organisations: org design, templates and automation at scale, stakeholder management and business cases, large-site crawl strategy, and reporting and governance.",
+          "prerequisites": [
+            "I05",
+            "I03"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Enterprise SEO challenges & org design",
+            "SEO at scale: templates & automation",
+            "Stakeholder management & SEO business cases",
+            "Large-site crawl & indexation strategy",
+            "Enterprise reporting & governance"
+          ],
+          "estMinutes": 69,
+          "quizCount": 8
+        },
+        {
+          "id": "A03",
+          "title": "E-commerce SEO",
+          "level": "Advanced",
+          "description": "SEO for online shops: e-commerce fundamentals, category and faceted-navigation SEO, product-page optimisation, e-commerce structured data, and internal linking with crawl control.",
+          "prerequisites": [
+            "I04",
+            "I09"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "E-commerce SEO fundamentals",
+            "Category & faceted-navigation SEO",
+            "Product-page optimisation",
+            "E-commerce structured data",
+            "E-commerce internal linking & crawl control"
+          ],
+          "estMinutes": 66,
+          "quizCount": 8
+        },
+        {
+          "id": "A04",
+          "title": "Advanced Site Architecture",
+          "level": "Advanced",
+          "description": "Site architecture in depth: information architecture for SEO, flat versus deep structures and crawl depth, siloing and topic architecture, pagination, faceting and parameters, and an architecture audit case study.",
+          "prerequisites": [
+            "I05"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Information architecture for SEO",
+            "Flat vs deep structures & crawl depth",
+            "Siloing & topic architecture",
+            "Pagination, faceting & parameter handling",
+            "Architecture audit case study"
+          ],
+          "estMinutes": 72,
+          "quizCount": 8
+        },
+        {
+          "id": "A05",
+          "title": "Advanced Structured Data",
+          "level": "Advanced",
+          "description": "Structured data in depth: JSON-LD at scale, advanced schema types, entity graphs and sameAs, validation and troubleshooting, and rich-result strategy.",
+          "prerequisites": [
+            "I09"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "JSON-LD at scale",
+            "Advanced schema types in depth",
+            "Entity graphs & sameAs",
+            "Schema validation & troubleshooting",
+            "Rich-result strategy"
+          ],
+          "estMinutes": 69,
+          "quizCount": 8
+        },
+        {
+          "id": "A06",
+          "title": "Advanced SEO Automation",
+          "level": "Advanced",
+          "description": "Automating SEO work: Screaming Frog crawl workflows, automating audits with crawlers and APIs, Python for SEO, automated reporting pipelines, AI-assisted content workflows, and monitoring and alerting.",
+          "prerequisites": [
+            "I05",
+            "I10"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "Screaming Frog",
+            "Automating audits with crawlers & APIs",
+            "Python for SEO: crawling & log analysis",
+            "Automated reporting pipelines",
+            "AI-assisted content workflows at scale",
+            "Monitoring & alerting automation"
+          ],
+          "estMinutes": 84,
+          "quizCount": 8
+        },
+        {
+          "id": "A07",
+          "title": "AI-Powered SEO",
+          "level": "Advanced",
+          "description": "Using AI tools for SEO: ChatGPT and AI SEO tools, prompt engineering, AI content quality and disclosure, AI-assisted keyword and content research, verifying AI output, and building an AI SEO workflow.",
+          "prerequisites": [
+            "I13",
+            "I01"
+          ],
+          "lessonCount": 6,
+          "lessonTitles": [
+            "ChatGPT & AI SEO Tools",
+            "Prompt engineering for SEO tasks",
+            "AI content: quality, disclosure & risk",
+            "AI-assisted keyword & content research",
+            "Verifying AI output: fact-checking workflow",
+            "Building an AI SEO workflow"
+          ],
+          "estMinutes": 75,
+          "quizCount": 8
+        },
+        {
+          "id": "A08",
+          "title": "GEO Strategy and Measurement",
+          "level": "Advanced",
+          "description": "GEO at strategy level: citation-worthy content, topical and brand authority, a GEO roadmap, measuring AI visibility and citations, AI referral traffic in GA4, original research and source quality, and building brand authority for AI citation.",
+          "prerequisites": [
+            "I13"
+          ],
+          "lessonCount": 7,
+          "lessonTitles": [
+            "Citation-Worthy Content",
+            "Topical Authority & Brand Authority",
+            "GEO strategy: from audit to roadmap",
+            "Measuring AI visibility & citations",
+            "Measuring AI referral traffic in GA4",
+            "Original research, factual accuracy & source quality",
+            "Building brand authority for AI citation"
+          ],
+          "estMinutes": 96,
+          "quizCount": 8
+        },
+        {
+          "id": "A09",
+          "title": "AEO Strategy and Implementation",
+          "level": "Advanced",
+          "description": "AEO at strategy level: strategy and prioritisation, an answer-content production system, multi-engine answer optimisation, AEO measurement and reporting, and a case study of winning snippets at scale.",
+          "prerequisites": [
+            "I12",
+            "I09"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "AEO strategy & prioritisation",
+            "Answer-content production system",
+            "Multi-engine answer optimisation (Google, voice, ChatGPT)",
+            "AEO measurement & reporting",
+            "AEO case study: winning snippets at scale"
+          ],
+          "estMinutes": 72,
+          "quizCount": 8
+        },
+        {
+          "id": "A10",
+          "title": "AI Search Visibility Analysis",
+          "level": "Advanced",
+          "description": "Analysing visibility in AI search: what AI search visibility is, tracking brand mentions in AI answers, AI visibility tools and methods, competitor benchmarking, and reporting to stakeholders.",
+          "prerequisites": [
+            "I13",
+            "I11"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "What is AI search visibility?",
+            "Tracking brand mentions in AI answers",
+            "AI visibility tools & methods",
+            "Competitor AI-visibility benchmarking",
+            "Reporting AI visibility to stakeholders"
+          ],
+          "estMinutes": 69,
+          "quizCount": 8
+        },
+        {
+          "id": "A11",
+          "title": "SEO Reporting and Analytics",
+          "level": "Advanced",
+          "description": "Reporting SEO properly: KPIs and what to report, building an SEO dashboard in Looker Studio, reporting rankings, traffic and revenue, forecasting SEO results, and client-ready reports.",
+          "prerequisites": [
+            "I10",
+            "I11"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "SEO KPIs & what to report",
+            "Building an SEO dashboard (Looker Studio)",
+            "Reporting rankings, traffic & revenue",
+            "Forecasting SEO results",
+            "Client-ready SEO reports"
+          ],
+          "estMinutes": 66,
+          "quizCount": 8
+        },
+        {
+          "id": "A12",
+          "title": "Professional SEO Case Studies",
+          "level": "Advanced",
+          "description": "Learning from real work: a local bakery ranking in Lahore in 30 days, an e-commerce recovery, a GEO/AEO visibility win, a technical audit turnaround, and how to write up your own SEO case study.",
+          "prerequisites": [
+            "I01",
+            "I02",
+            "I03",
+            "I04",
+            "I05",
+            "I06",
+            "I07",
+            "I08",
+            "I09",
+            "I10",
+            "I11",
+            "I12",
+            "I13"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Case study: rank a local bakery in Lahore in 30 days",
+            "Case study: e-commerce recovery",
+            "Case study: GEO/AEO visibility win",
+            "Case study: technical audit turnaround",
+            "How to write up your own SEO case study"
+          ],
+          "estMinutes": 95,
+          "quizCount": 8
+        },
+        {
+          "id": "A13",
+          "title": "Complete Website SEO Projects",
+          "level": "Advanced",
+          "description": "The capstone: five real projects on a real site — a full SEO audit, keyword research and a content plan, on-page and technical implementation, a link-building campaign, and GEO/AEO optimisation with a final report.",
+          "prerequisites": [
+            "I01",
+            "I02",
+            "I03",
+            "I04",
+            "I05",
+            "I06",
+            "I07",
+            "I08",
+            "I09",
+            "I10",
+            "I11",
+            "I12",
+            "I13"
+          ],
+          "lessonCount": 5,
+          "lessonTitles": [
+            "Project: full SEO audit of a real site",
+            "Project: keyword research & content plan",
+            "Project: on-page + technical implementation",
+            "Project: link-building campaign",
+            "Project: GEO/AEO optimisation & final report"
+          ],
+          "estMinutes": 150,
+          "quizCount": 8
+        }
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": "B01",
+      "title": "Introduction to Digital Marketing",
+      "level": "Beginner",
+      "description": "What digital marketing is, the main channels it uses, and how the customer journey and the marketing funnel shape every campaign.",
+      "prerequisites": [],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "What is digital marketing?",
+        "Digital marketing channels overview",
+        "SEO vs PPC vs social vs email",
+        "Organic vs paid traffic",
+        "The customer journey & marketing funnel"
+      ],
+      "estMinutes": 56,
+      "quizCount": 8
+    },
+    {
+      "id": "B02",
+      "title": "Introduction to SEO",
+      "level": "Beginner",
+      "description": "What SEO is, how it differs from paid search, the business value it brings, and how it fits into digital marketing as a whole.",
+      "prerequisites": [
+        "B01"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "What is SEO?",
+        "Organic vs paid search",
+        "Why SEO matters: benefits & business value",
+        "SEO vs SEM & PPC",
+        "How SEO fits into digital marketing"
+      ],
+      "estMinutes": 52,
+      "quizCount": 8
+    },
+    {
+      "id": "B03",
+      "title": "How Search Engines Work",
+      "level": "Beginner",
+      "description": "The search-engine landscape, how Google Search works end to end, and how to read a search results page and its features.",
+      "prerequisites": [
+        "B02"
+      ],
+      "lessonCount": 4,
+      "lessonTitles": [
+        "How Search Engines Work",
+        "The search-engine landscape: Google, Bing & others",
+        "How Google Search works end-to-end",
+        "Understanding SERPs & search features"
+      ],
+      "estMinutes": 49,
+      "quizCount": 8
+    },
+    {
+      "id": "B04",
+      "title": "Crawling, Indexing and Ranking",
+      "level": "Beginner",
+      "description": "Each stage of the search pipeline in depth: how Google discovers pages, how pages enter the index, how results are ordered, and what ranking factors mean.",
+      "prerequisites": [
+        "B03"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Crawling, Indexing & Ranking",
+        "Crawling explained: how Google discovers pages",
+        "Indexing explained: how pages enter the index",
+        "Ranking explained: how Google orders results",
+        "Ranking factors overview"
+      ],
+      "estMinutes": 63,
+      "quizCount": 8
+    },
+    {
+      "id": "B05",
+      "title": "Understanding Keywords",
+      "level": "Beginner",
+      "description": "What keywords are, how to research them, short-tail versus long-tail phrases, keyword types by intent, and how to brainstorm seed keywords.",
+      "prerequisites": [
+        "B02"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Keyword Research Basics",
+        "What is a keyword?",
+        "Short-tail vs long-tail keywords",
+        "Keyword types by intent",
+        "Seed keywords & brainstorming"
+      ],
+      "estMinutes": 56,
+      "quizCount": 8
+    },
+    {
+      "id": "B06",
+      "title": "Search Intent",
+      "level": "Beginner",
+      "description": "What searchers really want, the four intent types, how to match content to intent, and how to read intent from the results page.",
+      "prerequisites": [
+        "B05"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Search Intent",
+        "The four intent types: informational, navigational, commercial, transactional",
+        "Matching content to intent",
+        "Reading intent from the SERP",
+        "Intent signals & misclassified intent"
+      ],
+      "estMinutes": 61,
+      "quizCount": 8
+    },
+    {
+      "id": "B07",
+      "title": "Introduction to On-Page SEO",
+      "level": "Beginner",
+      "description": "Everything you control on the page itself: what on-page SEO is, title tags, meta descriptions, headings, images and URL structure.",
+      "prerequisites": [
+        "B02"
+      ],
       "lessonCount": 6,
+      "lessonTitles": [
+        "What is on-page SEO?",
+        "Title Tags",
+        "Meta Descriptions",
+        "Heading Optimisation",
+        "Image SEO",
+        "URL structure & slugs"
+      ],
+      "estMinutes": 70,
+      "quizCount": 8
+    },
+    {
+      "id": "B08",
+      "title": "Introduction to Off-Page SEO",
+      "level": "Beginner",
+      "description": "What happens outside your site: backlinks, link quality, brand mentions and the other signals that build a site's reputation.",
+      "prerequisites": [
+        "B02"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "What is off-page SEO?",
+        "Backlink Strategies",
+        "Link quality: what makes a good backlink",
+        "Brand Mentions",
+        "Off-page signals beyond links"
+      ],
+      "estMinutes": 59,
+      "quizCount": 8
+    },
+    {
+      "id": "B09",
+      "title": "Introduction to Technical SEO",
+      "level": "Beginner",
+      "description": "The foundations that let search engines reach, read and render your site: what technical SEO is, how crawling and rendering work, mobile optimisation, mobile-first indexing and HTTPS.",
+      "prerequisites": [
+        "B03",
+        "B04"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "What is technical SEO?",
+        "How Google crawls & renders your site",
+        "Mobile Optimisation",
+        "Mobile-first indexing",
+        "HTTPS basics"
+      ],
+      "estMinutes": 56,
+      "quizCount": 8
+    },
+    {
+      "id": "B10",
+      "title": "Introduction to AEO",
+      "level": "Beginner",
+      "description": "Answer Engine Optimisation: what answer engines are, how answers differ from lists of links, and how answers are selected.",
+      "prerequisites": [
+        "B02"
+      ],
+      "lessonCount": 4,
+      "lessonTitles": [
+        "What is AEO?",
+        "What are answer engines?",
+        "AEO vs SEO: how answers differ from links",
+        "How answers are selected: an introduction"
+      ],
+      "estMinutes": 46,
+      "quizCount": 8
+    },
+    {
+      "id": "B11",
+      "title": "Introduction to GEO",
+      "level": "Beginner",
+      "description": "Generative Engine Optimisation: what generative engines are, how they differ from search, and how AI answers work at an introductory level.",
+      "prerequisites": [
+        "B02"
+      ],
+      "lessonCount": 4,
+      "lessonTitles": [
+        "What is GEO?",
+        "What are generative engines?",
+        "SEO vs GEO: links vs cited answers",
+        "How AI answers work: an introduction"
+      ],
+      "estMinutes": 46,
+      "quizCount": 8
+    },
+    {
+      "id": "I01",
+      "title": "Advanced Keyword Research",
+      "level": "Intermediate",
+      "description": "Go beyond basic keyword research: search volume, keyword difficulty, long-tail strategy, keyword mapping and a repeatable research workflow using Google Keyword Planner, Ahrefs and Semrush.",
+      "prerequisites": [
+        "B05",
+        "B06"
+      ],
+      "lessonCount": 7,
+      "lessonTitles": [
+        "Google Keyword Planner",
+        "Ahrefs & Semrush",
+        "Search volume & keyword difficulty",
+        "Long-tail keyword strategy",
+        "Keyword research workflow end-to-end",
+        "Keyword mapping to pages",
+        "Seasonality, trends & search demand"
+      ],
+      "estMinutes": 96,
+      "quizCount": 8
+    },
+    {
+      "id": "I02",
+      "title": "Keyword Clustering",
+      "level": "Intermediate",
+      "description": "Turn a flat keyword list into organised groups: clustering methods and tools, topic clusters and pillar pages, and a content plan built from clusters.",
+      "prerequisites": [
+        "I01"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "What is keyword clustering?",
+        "Clustering methods & tools",
+        "Topic clusters & pillar pages",
+        "From clusters to a content plan",
+        "Cluster QA & maintenance"
+      ],
+      "estMinutes": 64,
+      "quizCount": 8
+    },
+    {
+      "id": "I03",
+      "title": "Competitor Analysis",
+      "level": "Intermediate",
+      "description": "Learn from the sites already ranking: a competitor analysis framework, Domain Authority, SERP teardowns, and content-gap and keyword-gap analysis.",
+      "prerequisites": [
+        "B05",
+        "I01"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Competitor Analysis",
+        "Competitor analysis framework",
+        "Domain Authority",
+        "SERP competitor teardown",
+        "Content-gap analysis",
+        "Keyword-gap analysis"
+      ],
+      "estMinutes": 81,
+      "quizCount": 8
+    },
+    {
+      "id": "I04",
+      "title": "On-Page SEO Optimization",
+      "level": "Intermediate",
+      "description": "Take on-page SEO further: internal linking strategy, on-page audits, title and meta CTR optimisation, semantic relevance and content structure.",
+      "prerequisites": [
+        "B07"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Internal Linking",
+        "On-page audit walkthrough",
+        "Title & meta CTR optimisation",
+        "Semantic SEO & topical relevance on-page",
+        "Content structure & readability on-page"
+      ],
+      "estMinutes": 66,
+      "quizCount": 8
+    },
+    {
+      "id": "I05",
+      "title": "Technical SEO Auditing",
+      "level": "Intermediate",
+      "description": "Make sure search engines can crawl, understand and index your site: architecture, sitemaps and robots.txt, canonicals, HTTPS and redirects, and a full technical audit workflow.",
+      "prerequisites": [
+        "B09",
+        "B04"
+      ],
+      "lessonCount": 8,
       "lessonTitles": [
         "Website Architecture",
         "XML Sitemaps & Robots.txt",
         "Canonical URLs",
-        "Core Web Vitals & Speed",
-        "Mobile Optimisation",
-        "HTTPS, Redirects & Audits"
+        "HTTPS, Redirects & Audits",
+        "Technical audit workflow & prioritisation",
+        "Log-file basics & crawl diagnostics",
+        "Fixing crawl & indexation errors",
+        "Redirect mapping & migration checklist"
       ],
-      "quizCount": 5
+      "estMinutes": 111,
+      "quizCount": 8
     },
     {
-      "id": "m3",
-      "title": "On-Page SEO",
-      "level": "Beginner",
-      "description": "Titles, meta descriptions, headings, links and content on the page.",
-      "lessonCount": 6,
-      "lessonTitles": [
-        "Title Tags",
-        "Meta Descriptions",
-        "Heading Optimisation",
-        "Internal Linking",
-        "Image SEO",
-        "Content Optimisation & Keyword Placement"
-      ],
-      "quizCount": 5
-    },
-    {
-      "id": "m4",
-      "title": "Off-Page SEO",
+      "id": "I06",
+      "title": "Local SEO",
       "level": "Intermediate",
-      "description": "Backlinks, digital PR, brand mentions and authority.",
+      "description": "Win customers nearby: what local SEO is, Google Business Profile, citations and NAP consistency, reviews, local keywords and measuring local results.",
+      "prerequisites": [
+        "B07",
+        "I04"
+      ],
       "lessonCount": 6,
       "lessonTitles": [
-        "Backlink Strategies",
+        "What is local SEO?",
+        "Google Business Profile setup & optimisation",
+        "Local citations & NAP consistency",
+        "Local reviews strategy",
+        "Local keywords & local content",
+        "Measuring local SEO"
+      ],
+      "estMinutes": 73,
+      "quizCount": 8
+    },
+    {
+      "id": "I07",
+      "title": "Link Building Strategies",
+      "level": "Intermediate",
+      "description": "Earn links that matter: outreach, digital PR, a catalogue of techniques, broken-link building, prospecting and competitor backlink analysis.",
+      "prerequisites": [
+        "B08"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
         "Link Building Outreach",
         "Digital PR",
-        "Brand Mentions",
-        "Domain Authority",
+        "Link-building techniques catalogue",
+        "Broken-link & resource-page building",
+        "Prospecting & qualifying link targets",
         "Competitor Backlink Analysis"
       ],
-      "quizCount": 5
+      "estMinutes": 81,
+      "quizCount": 8
     },
     {
-      "id": "m5",
-      "title": "GEO — Generative Engine Optimization",
-      "level": "Advanced",
-      "description": "Optimising content so AI search engines cite and use it.",
-      "lessonCount": 6,
-      "lessonTitles": [
-        "What is GEO?",
-        "How AI Search Discovers Information",
-        "Content Structure for AI Visibility",
-        "Entity Optimisation & E-E-A-T",
-        "Citation-Worthy Content",
-        "Topical Authority & Brand Authority"
-      ],
-      "quizCount": 5
-    },
-    {
-      "id": "m6",
-      "title": "AEO — Answer Engine Optimization",
-      "level": "Advanced",
-      "description": "Winning featured snippets, FAQs, voice and direct answers.",
-      "lessonCount": 6,
-      "lessonTitles": [
-        "What is AEO?",
-        "Featured Snippets",
-        "Question-Based Keywords",
-        "FAQ Optimisation",
-        "Schema Markup for Answers",
-        "Voice & Conversational Search"
-      ],
-      "quizCount": 5
-    },
-    {
-      "id": "m7",
-      "title": "Practical AI SEO Tools",
+      "id": "I08",
+      "title": "Content Optimization",
       "level": "Intermediate",
-      "description": "Search Console, GA4, Ahrefs, Semrush, Screaming Frog and AI tools.",
+      "description": "Make content work harder: keyword placement, quality and E-E-A-T signals, matching intent, refreshing and pruning, briefs, and measuring content performance.",
+      "prerequisites": [
+        "B06",
+        "B07"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Content Optimisation & Keyword Placement",
+        "Content quality & E-E-A-T signals",
+        "Matching content to search intent",
+        "Content refresh, pruning & consolidation",
+        "Content briefs & outlines",
+        "Measuring content performance"
+      ],
+      "estMinutes": 75,
+      "quizCount": 8
+    },
+    {
+      "id": "I09",
+      "title": "Schema Markup",
+      "level": "Intermediate",
+      "description": "Help search engines understand your pages: structured data fundamentals, JSON-LD, Organisation, Article, Breadcrumb, FAQ, HowTo, Product and Review schema, and validation.",
+      "prerequisites": [
+        "B07",
+        "B10"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Schema Markup for Answers",
+        "Structured data fundamentals & JSON-LD",
+        "Organisation, Article & Breadcrumb schema",
+        "FAQ & HowTo schema",
+        "Product & Review schema",
+        "Testing & validating schema"
+      ],
+      "estMinutes": 73,
+      "quizCount": 8
+    },
+    {
+      "id": "I10",
+      "title": "Google Search Console",
+      "level": "Intermediate",
+      "description": "Master the free tool that shows how Google sees your site: setup, Performance, Coverage and indexing, Enhancements, and fixing errors.",
+      "prerequisites": [
+        "B09"
+      ],
       "lessonCount": 6,
       "lessonTitles": [
         "Google Search Console",
-        "Google Analytics 4",
-        "Ahrefs & Semrush",
-        "Screaming Frog",
-        "Google Keyword Planner",
-        "ChatGPT & AI SEO Tools"
+        "GSC Performance report deep dive",
+        "Coverage & indexing reports",
+        "Enhancements & Core Web Vitals reports",
+        "GSC for keyword & page analysis",
+        "Fixing GSC errors: workflow"
       ],
-      "quizCount": 5
+      "estMinutes": 75,
+      "quizCount": 8
+    },
+    {
+      "id": "I11",
+      "title": "Google Analytics 4",
+      "level": "Intermediate",
+      "description": "Measure what visitors do after they arrive: GA4 setup and events, the reports that matter for SEO, traffic sources, landing pages, conversions and SEO ROI.",
+      "prerequisites": [
+        "B01"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Google Analytics 4",
+        "GA4 setup & events",
+        "GA4 reports that matter for SEO",
+        "Traffic sources & landing pages",
+        "Conversions & SEO ROI",
+        "GA4 + Search Console together"
+      ],
+      "estMinutes": 78,
+      "quizCount": 8
+    },
+    {
+      "id": "I12",
+      "title": "Answer Engine Optimization",
+      "level": "Intermediate",
+      "description": "Optimise for direct answers: how answer engines select answers, featured snippets, question keywords, FAQ optimisation, voice search, and measuring answer wins.",
+      "prerequisites": [
+        "B10",
+        "B06"
+      ],
+      "lessonCount": 7,
+      "lessonTitles": [
+        "How answer engines select answers",
+        "Featured Snippets",
+        "Question-Based Keywords",
+        "FAQ Optimisation",
+        "Voice & Conversational Search",
+        "AEO implementation workflow",
+        "Measuring featured-snippet & voice wins"
+      ],
+      "estMinutes": 90,
+      "quizCount": 8
+    },
+    {
+      "id": "I13",
+      "title": "Generative Engine Optimization",
+      "level": "Intermediate",
+      "description": "Optimise for AI search: how AI search discovers information, retrieval and grounding, content structure for AI visibility, entities and E-E-A-T, and a practical GEO workflow.",
+      "prerequisites": [
+        "B11",
+        "B10"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "How AI Search Discovers Information",
+        "Retrieval, RAG & grounding explained",
+        "Content Structure for AI Visibility",
+        "Entity Optimisation & E-E-A-T",
+        "Entity optimisation in practice",
+        "GEO content checklist & workflow"
+      ],
+      "estMinutes": 78,
+      "quizCount": 8
+    },
+    {
+      "id": "A01",
+      "title": "Advanced Technical SEO",
+      "level": "Advanced",
+      "description": "Advanced technical SEO: Core Web Vitals in depth, JavaScript rendering, crawl-budget management, international SEO with hreflang, and site migrations without losing rankings.",
+      "prerequisites": [
+        "I05",
+        "I10"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Core Web Vitals & Speed",
+        "Advanced Core Web Vitals optimisation (LCP / INP / CLS)",
+        "JavaScript SEO & rendering",
+        "Crawl-budget management",
+        "International SEO & hreflang",
+        "Site migrations without losing rankings"
+      ],
+      "estMinutes": 90,
+      "quizCount": 8
+    },
+    {
+      "id": "A02",
+      "title": "Enterprise SEO",
+      "level": "Advanced",
+      "description": "SEO inside large organisations: org design, templates and automation at scale, stakeholder management and business cases, large-site crawl strategy, and reporting and governance.",
+      "prerequisites": [
+        "I05",
+        "I03"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Enterprise SEO challenges & org design",
+        "SEO at scale: templates & automation",
+        "Stakeholder management & SEO business cases",
+        "Large-site crawl & indexation strategy",
+        "Enterprise reporting & governance"
+      ],
+      "estMinutes": 69,
+      "quizCount": 8
+    },
+    {
+      "id": "A03",
+      "title": "E-commerce SEO",
+      "level": "Advanced",
+      "description": "SEO for online shops: e-commerce fundamentals, category and faceted-navigation SEO, product-page optimisation, e-commerce structured data, and internal linking with crawl control.",
+      "prerequisites": [
+        "I04",
+        "I09"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "E-commerce SEO fundamentals",
+        "Category & faceted-navigation SEO",
+        "Product-page optimisation",
+        "E-commerce structured data",
+        "E-commerce internal linking & crawl control"
+      ],
+      "estMinutes": 66,
+      "quizCount": 8
+    },
+    {
+      "id": "A04",
+      "title": "Advanced Site Architecture",
+      "level": "Advanced",
+      "description": "Site architecture in depth: information architecture for SEO, flat versus deep structures and crawl depth, siloing and topic architecture, pagination, faceting and parameters, and an architecture audit case study.",
+      "prerequisites": [
+        "I05"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Information architecture for SEO",
+        "Flat vs deep structures & crawl depth",
+        "Siloing & topic architecture",
+        "Pagination, faceting & parameter handling",
+        "Architecture audit case study"
+      ],
+      "estMinutes": 72,
+      "quizCount": 8
+    },
+    {
+      "id": "A05",
+      "title": "Advanced Structured Data",
+      "level": "Advanced",
+      "description": "Structured data in depth: JSON-LD at scale, advanced schema types, entity graphs and sameAs, validation and troubleshooting, and rich-result strategy.",
+      "prerequisites": [
+        "I09"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "JSON-LD at scale",
+        "Advanced schema types in depth",
+        "Entity graphs & sameAs",
+        "Schema validation & troubleshooting",
+        "Rich-result strategy"
+      ],
+      "estMinutes": 69,
+      "quizCount": 8
+    },
+    {
+      "id": "A06",
+      "title": "Advanced SEO Automation",
+      "level": "Advanced",
+      "description": "Automating SEO work: Screaming Frog crawl workflows, automating audits with crawlers and APIs, Python for SEO, automated reporting pipelines, AI-assisted content workflows, and monitoring and alerting.",
+      "prerequisites": [
+        "I05",
+        "I10"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Screaming Frog",
+        "Automating audits with crawlers & APIs",
+        "Python for SEO: crawling & log analysis",
+        "Automated reporting pipelines",
+        "AI-assisted content workflows at scale",
+        "Monitoring & alerting automation"
+      ],
+      "estMinutes": 84,
+      "quizCount": 8
+    },
+    {
+      "id": "A07",
+      "title": "AI-Powered SEO",
+      "level": "Advanced",
+      "description": "Using AI tools for SEO: ChatGPT and AI SEO tools, prompt engineering, AI content quality and disclosure, AI-assisted keyword and content research, verifying AI output, and building an AI SEO workflow.",
+      "prerequisites": [
+        "I13",
+        "I01"
+      ],
+      "lessonCount": 6,
+      "lessonTitles": [
+        "ChatGPT & AI SEO Tools",
+        "Prompt engineering for SEO tasks",
+        "AI content: quality, disclosure & risk",
+        "AI-assisted keyword & content research",
+        "Verifying AI output: fact-checking workflow",
+        "Building an AI SEO workflow"
+      ],
+      "estMinutes": 75,
+      "quizCount": 8
+    },
+    {
+      "id": "A08",
+      "title": "GEO Strategy and Measurement",
+      "level": "Advanced",
+      "description": "GEO at strategy level: citation-worthy content, topical and brand authority, a GEO roadmap, measuring AI visibility and citations, AI referral traffic in GA4, original research and source quality, and building brand authority for AI citation.",
+      "prerequisites": [
+        "I13"
+      ],
+      "lessonCount": 7,
+      "lessonTitles": [
+        "Citation-Worthy Content",
+        "Topical Authority & Brand Authority",
+        "GEO strategy: from audit to roadmap",
+        "Measuring AI visibility & citations",
+        "Measuring AI referral traffic in GA4",
+        "Original research, factual accuracy & source quality",
+        "Building brand authority for AI citation"
+      ],
+      "estMinutes": 96,
+      "quizCount": 8
+    },
+    {
+      "id": "A09",
+      "title": "AEO Strategy and Implementation",
+      "level": "Advanced",
+      "description": "AEO at strategy level: strategy and prioritisation, an answer-content production system, multi-engine answer optimisation, AEO measurement and reporting, and a case study of winning snippets at scale.",
+      "prerequisites": [
+        "I12",
+        "I09"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "AEO strategy & prioritisation",
+        "Answer-content production system",
+        "Multi-engine answer optimisation (Google, voice, ChatGPT)",
+        "AEO measurement & reporting",
+        "AEO case study: winning snippets at scale"
+      ],
+      "estMinutes": 72,
+      "quizCount": 8
+    },
+    {
+      "id": "A10",
+      "title": "AI Search Visibility Analysis",
+      "level": "Advanced",
+      "description": "Analysing visibility in AI search: what AI search visibility is, tracking brand mentions in AI answers, AI visibility tools and methods, competitor benchmarking, and reporting to stakeholders.",
+      "prerequisites": [
+        "I13",
+        "I11"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "What is AI search visibility?",
+        "Tracking brand mentions in AI answers",
+        "AI visibility tools & methods",
+        "Competitor AI-visibility benchmarking",
+        "Reporting AI visibility to stakeholders"
+      ],
+      "estMinutes": 69,
+      "quizCount": 8
+    },
+    {
+      "id": "A11",
+      "title": "SEO Reporting and Analytics",
+      "level": "Advanced",
+      "description": "Reporting SEO properly: KPIs and what to report, building an SEO dashboard in Looker Studio, reporting rankings, traffic and revenue, forecasting SEO results, and client-ready reports.",
+      "prerequisites": [
+        "I10",
+        "I11"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "SEO KPIs & what to report",
+        "Building an SEO dashboard (Looker Studio)",
+        "Reporting rankings, traffic & revenue",
+        "Forecasting SEO results",
+        "Client-ready SEO reports"
+      ],
+      "estMinutes": 66,
+      "quizCount": 8
+    },
+    {
+      "id": "A12",
+      "title": "Professional SEO Case Studies",
+      "level": "Advanced",
+      "description": "Learning from real work: a local bakery ranking in Lahore in 30 days, an e-commerce recovery, a GEO/AEO visibility win, a technical audit turnaround, and how to write up your own SEO case study.",
+      "prerequisites": [
+        "I01",
+        "I02",
+        "I03",
+        "I04",
+        "I05",
+        "I06",
+        "I07",
+        "I08",
+        "I09",
+        "I10",
+        "I11",
+        "I12",
+        "I13"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Case study: rank a local bakery in Lahore in 30 days",
+        "Case study: e-commerce recovery",
+        "Case study: GEO/AEO visibility win",
+        "Case study: technical audit turnaround",
+        "How to write up your own SEO case study"
+      ],
+      "estMinutes": 95,
+      "quizCount": 8
+    },
+    {
+      "id": "A13",
+      "title": "Complete Website SEO Projects",
+      "level": "Advanced",
+      "description": "The capstone: five real projects on a real site — a full SEO audit, keyword research and a content plan, on-page and technical implementation, a link-building campaign, and GEO/AEO optimisation with a final report.",
+      "prerequisites": [
+        "I01",
+        "I02",
+        "I03",
+        "I04",
+        "I05",
+        "I06",
+        "I07",
+        "I08",
+        "I09",
+        "I10",
+        "I11",
+        "I12",
+        "I13"
+      ],
+      "lessonCount": 5,
+      "lessonTitles": [
+        "Project: full SEO audit of a real site",
+        "Project: keyword research & content plan",
+        "Project: on-page + technical implementation",
+        "Project: link-building campaign",
+        "Project: GEO/AEO optimisation & final report"
+      ],
+      "estMinutes": 150,
+      "quizCount": 8
     }
   ]
 }
