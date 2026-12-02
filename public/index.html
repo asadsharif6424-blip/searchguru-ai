@@ -3,7 +3,8 @@
 <title>SearchGuru AI — SEO, GEO &amp; AEO Learning</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('sg_theme')==='light'?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}
 // Logo fallback: if logo.png fails to load, hide the image and show the
 // text wordmark instead. Defined here (in <head>) so it exists before any
@@ -56,17 +57,17 @@ header b{font-size:20px}header b span{color:#22D3EE}header small{display:block;f
 #themeBtn{background:rgba(148,163,184,.14);color:#F8FAFC;border:1px solid rgba(148,163,184,.35);border-radius:8px;padding:8px 12px;cursor:pointer;font-size:16px;transition:background .15s ease,border-color .15s ease}
 #themeBtn:hover{background:rgba(148,163,184,.25)}
 #app{display:flex;min-height:calc(100vh - 63px)}
-nav{width:var(--side-w,248px);flex:none;background:var(--nav-bg);border-right:1px solid var(--header-border);padding:12px;display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 63px);overflow-y:auto}
-nav button{text-align:left;padding:11px 12px;border:1px solid transparent;border-left:3px solid transparent;background:none;border-radius:8px;cursor:pointer;font-size:15px;color:var(--nav-text);transition:background .15s ease,color .15s ease}
-nav button:hover{background:rgba(148,163,184,.12)}
-nav button.active{background:rgba(59,130,246,.22);color:#fff;border-left-color:var(--cyan)}
-nav .user{margin-top:auto;font-size:13px;color:var(--nav-muted);border-top:1px solid #1E293B;padding-top:10px;display:flex;flex-direction:column;gap:10px;min-width:0;overflow:hidden}
-nav .user #userInfo{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-nav .user #authNavBtns{display:block;min-width:0}
-nav .user:has(#logoutBtn:not(.hidden)) #authNavBtns{display:none}
-nav .user #authNavBtns button,nav .user #logoutBtn{width:100%;margin:0;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-nav .user .btn.ghost{color:#E2E8F0;border-color:#3B82F6}
-nav .user .btn.ghost:hover{background:rgba(59,130,246,.18)}
+#sidebar{width:var(--side-w,248px);flex:none;background:var(--nav-bg);border-right:1px solid var(--header-border);padding:12px;display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 63px);overflow-y:auto}
+#sidebar button{text-align:left;padding:11px 12px;border:1px solid transparent;border-left:3px solid transparent;background:none;border-radius:8px;cursor:pointer;font-size:15px;color:var(--nav-text);transition:background .15s ease,color .15s ease}
+#sidebar button:hover{background:rgba(148,163,184,.12)}
+#sidebar button.active{background:rgba(59,130,246,.22);color:#fff;border-left-color:var(--cyan)}
+#sidebar .user{margin-top:auto;font-size:13px;color:var(--nav-muted);border-top:1px solid #1E293B;padding-top:10px;display:flex;flex-direction:column;gap:10px;min-width:0;overflow:hidden}
+#sidebar .user #userInfo{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sidebar .user #authNavBtns{display:block;min-width:0}
+#sidebar .user:has(#logoutBtn:not(.hidden)) #authNavBtns{display:none}
+#sidebar .user #authNavBtns button,#sidebar .user #logoutBtn{width:100%;margin:0;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sidebar .user .btn.ghost{color:#E2E8F0;border-color:#3B82F6}
+#sidebar .user .btn.ghost:hover{background:rgba(59,130,246,.18)}
 main{flex:1;padding:22px;max-width:1024px}
 .card{background:var(--cardbg);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:12px 0;box-shadow:var(--shadow)}
 .btn{background:#2563EB;color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-size:15px;font-weight:600;transition:background .15s ease,transform .15s ease,box-shadow .15s ease}
@@ -84,7 +85,7 @@ input::placeholder,textarea::placeholder{color:var(--muted-2)}
 .quiz-opt:hover{border-color:var(--blue)}
 .toolrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:14px;border:1px solid var(--border);border-radius:10px;margin:8px 0;background:var(--cardbg);transition:border-color .15s ease}
 .toolrow:hover{border-color:var(--border-strong)}
-.badge{background:#2563EB;color:#fff;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600}
+.badge{background:#2563EB;color:#fff;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600;margin-left:8px;white-space:nowrap;vertical-align:middle}
 #auth,#adminLogin{position:relative;z-index:1;max-width:460px;margin:28px auto;padding:28px 28px 24px;border-radius:20px;background:rgba(23,35,56,.85);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(59,130,246,.35);box-shadow:0 20px 50px rgba(2,6,23,.5),inset 0 1px 0 rgba(148,163,184,.15)}
 html[data-theme="light"] #auth,html[data-theme="light"] #adminLogin{background:rgba(255,255,255,.85);border-color:rgba(59,130,246,.4);box-shadow:0 20px 50px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.9)}
 #auth::before,#adminLogin::before{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:#3B82F6;filter:blur(70px);opacity:.35;top:-90px;left:-90px;z-index:-1;pointer-events:none}
@@ -183,7 +184,7 @@ th{background:var(--bg-soft);color:var(--muted);font-size:13px}
 #notifPanel .nitem.unread{font-weight:600}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media(max-width:700px){main{padding:14px}.chart-bar .lbl{width:100px}.chat-msg.user{max-width:96%}}
-@media print{nav,header,.no-print{display:none!important}main{max-width:100%}}
+@media print{#sidebar,header,.no-print{display:none!important}main{max-width:100%}}
 
 /* ============ Phase 2 app shell (layout redesign 2026-12-02) ============
    Structural only. Aurora tokens (--bg, --sidebar, --cardbg, --blue,
@@ -229,12 +230,14 @@ header{gap:12px;padding:10px 16px}
 #profileMenu button{display:block;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:10px;cursor:pointer;color:var(--text);font-size:14px}
 #profileMenu button:hover{background:rgba(59,130,246,.12)}
 /* --- grouped sidebar --- */
-/* --- logo tile (logo.png has a solid black background, so it sits in a
-   subtly rounded container with an Aurora border — the black rectangle
-   reads as an intentional tile. Never stretch: the image keeps its 3:1
-   aspect ratio. Same treatment in light mode; never invert/recolour. --- */
+/* --- logo tile (logo.png is a transparent PNG: dark-navy wordmark on
+   transparency, NOT a black background. The tile has no background of
+   its own; the theme swap below serves logo-light.png — the same artwork
+   with the dark-navy pixels recoloured white — in the dark theme, and
+   logo.png in the light theme. Never invert/recolour with a CSS filter:
+   it would wreck the blue "Guru", the AI badge and the swoosh. --- */
 .side-logo{padding:4px 2px 12px;border-bottom:1px solid var(--border);margin-bottom:8px}
-.logo-tile{background:#000;border:1px solid var(--border);border-radius:10px;padding:6px 8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.logo-tile{border:1px solid var(--border);border-radius:10px;padding:6px 8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .logo-tile img{display:block;width:100%;height:auto}
 .logo-fallback b{font-size:17px;white-space:nowrap}
 .logo-fallback b span{color:var(--brand-accent)}
@@ -257,11 +260,11 @@ header{gap:12px;padding:10px 16px}
 .collapse-btn:hover{background:rgba(148,163,184,.12);color:var(--nav-text)}
 /* --- collapsed sidebar (desktop only, ≥901px) --- */
 @media(min-width:901px){
-  body.sidebar-collapsed nav{width:var(--side-w-c)}
+  body.sidebar-collapsed #sidebar{width:var(--side-w-c)}
   body.sidebar-collapsed .nav-lbl,body.sidebar-collapsed .chev{display:none}
   body.sidebar-collapsed .side-logo{padding:4px 0 12px}
   body.sidebar-collapsed .logo-tile{padding:3px 4px}
-  body.sidebar-collapsed nav button{text-align:center}
+  body.sidebar-collapsed #sidebar button{text-align:center}
   body.sidebar-collapsed .group-head{justify-content:center}
   body.sidebar-collapsed .collapse-btn{text-align:center}
 }
@@ -274,8 +277,8 @@ header{gap:12px;padding:10px 16px}
   #searchWrap{flex:1 1 auto;min-width:0}
   #profileBtn #profileName{display:none}
   #profileBtn{max-width:none}
-  nav{position:fixed;left:0;top:0;bottom:0;z-index:60;width:264px;max-height:none;height:100dvh;transform:translateX(-105%);transition:transform .25s ease;box-shadow:var(--shadow)}
-  body.drawer-open nav{transform:none}
+  #sidebar{position:fixed;left:0;top:0;bottom:0;z-index:60;width:264px;max-height:none;height:100dvh;transform:translateX(-105%);transition:transform .25s ease;box-shadow:var(--shadow)}
+  body.drawer-open #sidebar{transform:none}
 }
 /* ============ Phase 3 public homepage + Phase 4 dashboard (2026-12-02) ============
    Structural only. Aurora tokens untouched. The homepage (#home) is the
@@ -283,8 +286,9 @@ header{gap:12px;padding:10px 16px}
    (#app) stay hidden while it is shown. Dashboard sections use
    .dash-section / .dash-sec-title. */
 html{scroll-behavior:smooth}
-#home{max-width:1024px;margin:0 auto;padding:0 20px 48px}
-.home-nav{position:sticky;top:0;z-index:40;background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px;padding:10px 4px;flex-wrap:wrap}
+#home{max-width:1280px;margin:0 auto;padding:0 20px 48px}
+.home-nav{position:sticky;top:0;z-index:40;background:var(--bg);border-bottom:1px solid var(--border);display:flex;flex-direction:row;align-items:center;gap:16px;padding:10px 4px;flex-wrap:wrap;width:auto;max-height:none;border-right:none}
+.home-nav button{text-align:center;border-left:none}
 .home-nav a{color:var(--text);text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
 .home-nav a:hover{color:var(--link);text-decoration:underline}
 .home-nav .spacer{flex:1}
@@ -343,7 +347,8 @@ html{scroll-behavior:smooth}
 
 /* ============ Phases 5-8 workspaces + responsive polish (2026-12-02) ============
    Structural only. Aurora tokens untouched. */
-main{max-width:1200px}
+main{max-width:1440px;margin:0 auto;width:100%}
+@media(min-width:1400px){.learn-ws{grid-template-columns:260px minmax(0,1fr) 300px}.tutor-ws{grid-template-columns:280px minmax(0,1fr) 320px}}
 /* --- shared workspace bits --- */
 .ws-sec{margin:14px 0}
 .ws-foot{margin-top:14px}
@@ -436,7 +441,7 @@ main{max-width:1200px}
 @media(max-width:700px){
   main{padding:14px}
   .btn,.btn.ghost,.btn.gold{min-height:44px}
-  nav button{min-height:44px}
+  #sidebar button{min-height:44px}
   .tabs button{min-height:40px}
   .tutor-center{height:calc(100dvh - 260px);min-height:400px}
   .tutor-input .input-row input{flex:1 1 100%}
@@ -673,12 +678,20 @@ let prefs={mode:'Balanced',language:'English'};
 try{const sp=JSON.parse(localStorage.getItem('sg_prefs')||'null'); if(sp)prefs={mode:sp.mode||'Balanced',language:(sp.language==='Urdu'?'Roman Urdu':(sp.language||'English'))};}catch(e){}
 function savePrefs(){localStorage.setItem('sg_prefs',JSON.stringify(prefs));}
 // Theme: light is the default; dark is persisted in this browser.
-function applyTheme(){const dark=document.documentElement.getAttribute('data-theme')!=='light';document.querySelectorAll('[data-theme-btn]').forEach(b=>{b.textContent=dark?'☀️':'🌙';});}
+function applyTheme(){const dark=document.documentElement.getAttribute('data-theme')!=='light';document.querySelectorAll('[data-theme-btn]').forEach(b=>{b.textContent=dark?'☀️':'🌙';});
+// Logo swap (FINDINGS-4 §2): dark theme serves logo-light.png (the same
+// artwork with its dark-navy pixels recoloured white), light theme serves
+// logo.png. If the swapped asset fails to load, the img's onerror
+// fallback shows the text wordmark instead.
+document.querySelectorAll('.logo-tile img').forEach(i=>{const want=dark?'logo-light.png':'logo.png';if(!i.src.endsWith(want))i.src=want;});}
 function toggleTheme(){const dark=document.documentElement.getAttribute('data-theme')!=='light';document.documentElement.setAttribute('data-theme',dark?'light':'dark');try{localStorage.setItem('sg_theme',dark?'light':'dark');}catch(e){}applyTheme();}
 applyTheme();
 // Login is required: progress lives in the server database for the signed-in user.
 function currentProgress(){return progress;}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+// Word-boundary clip (FINDINGS-4 §4): truncate to at most n chars at a
+// word boundary with an ellipsis — never mid-word the way slice(0,140) did.
+function clipWords(s,n){const t=String(s||'');if(t.length<=n)return t;const c=t.slice(0,n);const i=c.lastIndexOf(' ');return (i>40?c.slice(0,i):c).replace(/[.,;:]+$/,'')+'…';}
 function fmtDate(d){try{return new Date(d).toLocaleDateString();}catch(e){return String(d||'');}}
 function fmtDT(d){try{return new Date(d).toLocaleString();}catch(e){return String(d||'');}}
 function showToast(msg,kind){const t=document.createElement('div');t.className='toast'+(kind==='error'?' err':'');t.textContent=msg;document.getElementById('toasts').appendChild(t);setTimeout(()=>t.remove(),4500);}
@@ -694,7 +707,15 @@ function scoreBar(score){const v=Math.max(0,Math.min(100,score||0));return `<div
 function chartBars(rows,maxLabel){const mx=Math.max(1,...rows.map(r=>r[1]));return rows.map(r=>`<div class="chart-bar"><span class="lbl" title="${esc(r[0])}">${esc(r[0])}</span><span class="bar"><i style="width:${Math.round(r[1]/mx*100)}%"></i></span><span class="val">${r[1]}</span></div>`).join('')||emptyState('📊','No data yet for this chart.');}
 function sevBadge(sev){const m={'Critical':'sev-critical','High':'sev-high','Medium':'sev-medium','Low':'sev-low','Passed':'sev-passed','good':'sev-passed'};return `<span class="badge ${m[sev]||'sev-medium'}">${esc(sev||'')}</span>`;}
 let appSettings=null;
-async function loadSettings(){try{const s=await api('/api/settings');if(s.settings){appSettings=s.settings;applyAppTitle();}}catch(e){}}
+let _settingsInflight=null;
+// Settings are fetched once and cached (FINDINGS-3 R4: boot fetched
+// /api/settings 2–3x). Concurrent callers share the in-flight request.
+async function loadSettings(){
+  if(appSettings)return;
+  if(_settingsInflight)return _settingsInflight;
+  _settingsInflight=(async()=>{try{const s=await api('/api/settings',{timeout:8000});if(s.settings){appSettings=s.settings;applyAppTitle();}}catch(e){}})();
+  try{await _settingsInflight;}finally{_settingsInflight=null;}
+}
 function applyAppTitle(){if(!appSettings||!appSettings.appTitle)return;const t=appSettings.appTitle;document.title=t+' — SEO, GEO & AEO Learning';const b=document.getElementById('brandName');if(b){b.innerHTML=/ AI$/i.test(t)?esc(t.replace(/ AI$/i,''))+' <span>AI</span>':esc(t);}const tg=document.getElementById('tagline');if(tg&&appSettings.tagline)tg.textContent=appSettings.tagline;const an=document.getElementById('announce');if(an)an.textContent=appSettings.announcement||'';}
 // Open the tutor with a prefilled question (used by tools / reports / audit issues).
 function askTutorPrefill(q){go('tutor');setTimeout(()=>{const inp=document.getElementById('tq');if(inp){inp.value=q;}askTutor(q);},80);}
@@ -743,7 +764,7 @@ function md(t){
 }
 async function api(p,o={}){
   try{
-    const r=await fetch(p,{...o,headers:{'Content-Type':'application/json',Authorization:token?'Bearer '+token:'','x-admin-token':adminToken,...(o.headers||{})},signal:o.signal||AbortSignal.timeout(30000)});
+    const r=await fetch(p,{...o,headers:{'Content-Type':'application/json',Authorization:token?'Bearer '+token:'','x-admin-token':adminToken,...(o.headers||{})},signal:o.signal||AbortSignal.timeout(o.timeout||30000)});
     const j=await r.json().catch(()=>({error:'Server gave an unreadable reply. Please try again.'}));
     if(j&&typeof j==='object'){j._status=r.status; if(r.status===429&&!j.error)j.error='Too many requests — please wait a minute and try again.';}
     return j;
@@ -903,7 +924,7 @@ async function doAuth(){
   }finally{btn.disabled=false; btn.textContent='Continue';}
 }
 async function logout(){try{await api('/api/auth/logout',{method:'POST'});}catch{} token='';me=null;const w=document.getElementById('notifWrap');if(w)w.classList.add('hidden');localStorage.removeItem('sg_token');adminToken='';localStorage.removeItem('sg_admin');document.getElementById('adminNav').classList.add('hidden');hideApp();document.getElementById('userInfo').textContent='';document.getElementById('userInfo').title='';syncSidebar();showPublicHome();}
-function enter(){loadSettings();document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');hidePublicHome();showApp();refreshNotifBadge();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('userInfo').title=me.name+' — '+me.email;syncSidebar(); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); loadData().then(()=>go('dashboard'));}
+function enter(){loadSettings();document.getElementById('auth').classList.add('hidden');document.getElementById('adminLogin').classList.add('hidden');hidePublicHome();showApp();refreshNotifBadge();document.getElementById('userInfo').textContent=me.name+' — '+me.email;document.getElementById('userInfo').title=me.name+' — '+me.email;syncSidebar(); if(adminToken)document.getElementById('adminNav').classList.remove('hidden'); go('dashboard');}
 function go(tab,el){
   // Phase 2: active state is derived from data-view, so it works no matter
   // which caller navigates (dashboard buttons, tutor links, empty states).
@@ -1051,7 +1072,16 @@ function showHelp(){
   <div class="card"><h3>Dashboard, Projects &amp; Reports</h3><p>The <b>Dashboard</b> shows your real learning stats, audit history and tool usage. <b>My Projects</b> tracks your own SEO projects and links their reports and keywords. <b>Reports</b> holds every saved audit and tool run — open one to see its findings, mark issues resolved, compare two reports, export CSV or print a print-ready version. <b>Notes</b> are your own bookmarks and reminders.</p></div>
   <div class="card"><h3>Your account</h3><p>Change your name, level, language and password in <b>Settings</b>, along with tutor preferences (Balanced / Explain simply / Deep dive / Exam coach). You can download your data or log out everywhere from Settings. Sessions last 30 days. There is no password reset by email — if you forget your password, ask the owner (Admin) to reset it.</p></div>`;
 }
-async function loadData(){await loadCurriculum(); window._progressErr=null; if(me){const pr=await api('/api/progress'); if(!pr.error)progress=pr; else window._progressErr=pr.error;}}
+let _loadDataInflight=null;
+// Boot data, fetched once per entry (FINDINGS-3 R1/R4): concurrent callers
+// share the in-flight request, so /api/progress is not fetched twice per
+// dashboard entry. The result itself is not cached — later calls re-fetch
+// (progress changes after every quiz/lesson completion).
+async function loadData(){
+  if(_loadDataInflight)return _loadDataInflight;
+  _loadDataInflight=(async()=>{await loadCurriculum(); window._progressErr=null; if(me){const pr=await api('/api/progress',{timeout:8000}); if(!pr.error)progress=pr; else window._progressErr=pr.error;}})();
+  try{await _loadDataInflight;}finally{_loadDataInflight=null;}
+}
 async function refreshNotifBadge(){const w=document.getElementById('notifWrap');if(!me){if(w)w.classList.add('hidden');return;}if(w)w.classList.remove('hidden');const d=await api('/api/notifications');const list=(d&&d.notifications)||[];const un=list.filter(n=>!n.read).length;const c=document.getElementById('notifCount');if(c){c.textContent=un;c.classList.toggle('hidden',un===0);}window._notifs=list;}
 async function toggleNotifPanel(e){if(e)e.stopPropagation();const p=document.getElementById('notifPanel');if(!p)return;if(!p.classList.contains('hidden')){p.classList.add('hidden');return;}const list=window._notifs||(await api('/api/notifications')).notifications||[];window._notifs=list;p.innerHTML=list.length?`<p><b>Notifications</b> <button class="btn ghost" style="float:right" onclick="markAllRead(event)">Mark all read</button></p>`+list.map(n=>`<div class="nitem ${n.read?'':'unread'}"><span class="muted">${esc(n.kind||'')}</span> · ${esc(n.text)}<br><span class="muted">${fmtDT(n.at)}</span>${n.read?'':` <button class="btn ghost" onclick="markNotifRead('${n.id}',event)">Mark read</button>`}</div>`).join(''):`<p><b>Notifications</b></p>`+emptyState('🔔','No notifications yet.');p.classList.remove('hidden');}
 async function markNotifRead(id,e){if(e)e.stopPropagation();await api('/api/notifications/'+id+'/read',{method:'POST'});await refreshNotifBadge();toggleNotifPanel();toggleNotifPanel();}
@@ -1066,17 +1096,22 @@ async function showDashboard(){
   if(viewClobbered('dashboard'))return;
   if(window._progressErr){main.innerHTML=pageHead([['Dashboard']],'Dashboard','Your real learning and SEO activity.')+errBox(window._progressErr,"showDashboard()");return;}
   const pr=currentProgress();
-  const [certsR,reportsR,convR,projR,sumR]=await Promise.all([api('/api/certificates'),api('/api/reports'),api('/api/tutor/conversations'),api('/api/projects'),api('/api/learn/summary')]);
+  // FINDINGS-3 R3/R4: reports and conversations come in summary form
+  // (no 200 KB results / full message history on every dashboard load),
+  // and /api/learn/summary is NOT fetched again — loadData() already put
+  // the same summary in progress.summary.
+  const [certsR,reportsR,convR,projR]=await Promise.all([api('/api/certificates'),api('/api/reports?summary=1'),api('/api/tutor/conversations?summary=1'),api('/api/projects')]);
   if(viewClobbered('dashboard'))return;
   const failed=[certsR,reportsR].find(r=>r&&r.error);
   if(failed){main.innerHTML=pageHead([['Dashboard']],'Dashboard','Your real learning and SEO activity.')+errBox(failed.error,"showDashboard()");return;}
-  const sum=sumR&&!sumR.error?sumR:null, sumErr=sumR&&sumR.error?sumR.error:null;
+  let sum=progress.summary||null, sumErr=null;
+  if(!sum){const s=await api('/api/learn/summary'); if(s&&s.error)sumErr=s.error; else if(s)sum=s;}
   const certs=certsR.certificates||[], reports=reportsR.reports||[], convs=(convR&&convR.conversations)||[], projects=(projR&&projR.projects)||[];
   const total=sum?sum.totals.lessons:(curriculum?allLessons.length:0);
   const audits=reports.filter(r=>r.type==='seo-audit');
   const websites=new Set(reports.filter(r=>r.url).map(r=>r.url)).size;
   const tier=sum?sum.tier:(pr.tier||tierFor(pr.points||0));
-  const perLevel=sum?sum.levels.map(lv=>[lv.title+' ('+lv.completedLessons+'/'+lv.totalLessons+')',lv.completedLessons]):[];
+  const perLevel=sum?sum.levels.map(lv=>[lv.title+' ('+lv.completedLessons+'/'+lv.totalLessons+' lessons · '+lv.totalCourses+' courses)',lv.completedLessons]):[];
   const enrolled=sum?sum.courses.filter(c=>c.completedLessons>0||c.assessmentPassed):[];
   const nextL=nextLessonObj();
   const recentStudied=sum?sum.recentlyStudied.slice(0,5):[];
@@ -1153,10 +1188,13 @@ function courseCategory(c){if(!c)return 'seo';if(TRACK_COURSES.geo.includes(c.id
 function safeUrl(u){const s=String(u||'');return /^https?:\/\//i.test(s)?s:'';}
 async function loadCurriculum(force){
   if(curriculum&&!force)return curriculum;
-  const d=await api('/api/curriculum');
+  // Light boot shape (FINDINGS-3 R2): titles + intros only, ~78 KB instead
+  // of the 1.51 MB full curriculum. Full lesson bodies are fetched on
+  // demand in openLesson() via GET /api/lessons/:id.
+  const d=await api('/api/curriculum?light=1',{timeout:8000});
   if(d.error||!d.levels){window._curriculumErr=d.error||'Could not load the curriculum.';return null;}
   curriculum=d; allCourses=[]; allLessons=[]; lessonById={}; courseById={};
-  for(const lv of d.levels){for(const c of (lv.courses||[])){c.levelId=lv.id;c.levelTitle=lv.title;courseById[c.id]=c;allCourses.push(c);for(const l of (c.lessons||[])){l.course=c;lessonById[l.id]=l;allLessons.push(l);}}}
+  for(const lv of d.levels){for(const c of (lv.courses||[])){c.levelId=lv.id;c.levelTitle=lv.title;courseById[c.id]=c;allCourses.push(c);for(const l of (c.lessons||[])){l.course=c;l.courseId=c.id;lessonById[l.id]=l;allLessons.push(l);}}}
   // Approved custom lessons: extras, NOT part of the 203. Attach each to
   // its course as a pseudo-lesson so it renders and completes (ungated
   // server-side — custom lessons have no quiz or exercise).
@@ -1202,14 +1240,14 @@ async function showLearn(filter,level){
   const lvlBtn=(v,label)=>`<button class="btn ${lvl===v?'':'ghost'}" onclick="showLearn('${filter||''}','${v}')">${label}</button>`;
   const visibleLevels=curriculum.levels.filter(lv=>lvl==='all'||lv.id===lvl);
   const visibleCourses=allCourses.filter(c=>(lvl==='all'||c.levelId===lvl)&&(!filter||courseCategory(c)===filter));
-  const navItems=visibleLevels.map(lv=>`<p class="muted" style="margin:10px 0 4px"><b>${esc(lv.title)}</b></p>`+lv.courses.filter(c=>!filter||courseCategory(c)===filter).map(c=>{const cp=courseProgress(c,sum);return `<button class="ln-item" onclick="showLearn('${filter||''}','${lvl}');setTimeout(()=>{const e=document.getElementById('course-${c.id}');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},400)">${cp.done===cp.total&&cp.total?'✓ ':''}${esc(c.title)} <span class="muted">(${cp.done}/${cp.total})</span></button>`;}).join('')).join('');
+  const navItems=visibleLevels.map(lv=>`<p class="muted" style="margin:10px 0 4px"><b>${esc(lv.title)}</b> — ${lv.courses.length} courses · ${lv.courses.reduce((a,c)=>a+(c.lessons||[]).length,0)} lessons</p>`+lv.courses.filter(c=>!filter||courseCategory(c)===filter).map(c=>{const cp=courseProgress(c,sum);return `<button class="ln-item" onclick="showLearn('${filter||''}','${lvl}');setTimeout(()=>{const e=document.getElementById('course-${c.id}');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},400)">${cp.done===cp.total&&cp.total?'✓ ':''}${esc(c.title)} <span class="muted">(${cp.done}/${cp.total})</span></button>`;}).join('')).join('');
   let coursesHtml='';
   if(!visibleCourses.length)coursesHtml=emptyState('📚','No courses in this filter yet.','All Learning Paths','learn');
   for(const c of visibleCourses){
     const cp=courseProgress(c,sum);
     const prereq=(c.prerequisites||[]).length?`<p class="muted">Prerequisites: ${(c.prerequisites||[]).map(p=>esc(courseById[p]?courseById[p].title:p)).join(', ')}</p>`:'';
     coursesHtml+=`<div class="card" id="course-${c.id}"><h3>${esc(c.title)} <span class="badge">${esc(c.levelTitle||c.level||'')}</span>${cp.certificate?' <span class="badge">🏆 Certificate earned</span>':''}</h3><p>${esc(c.description||'')}</p>${prereq}<p>${cp.done}/${cp.total} lessons done · ${cp.pct}%</p>${scoreBar(cp.pct)}<p class="muted">${cp.assessmentPassed?('✅ Course assessment passed'+(cp.assessmentBest!=null?(' · best '+cp.assessmentBest+'/8'):'')+'.'):('Course assessment: 8 questions, 70% to pass, 10-minute limit.')}</p>
-    ${c.lessons.map(l=>`<div class="card lesson" onclick="openLesson('${c.id}','${l.id}')"><b>${pr.completed.includes(l.id)?'✓ ':''}${esc(l.title)}</b><span class="muted"> · ${l.estMinutes||''} min</span><p class="muted">${esc((l.intro||'').slice(0,140))}</p></div>`).join('')}
+    ${c.lessons.map(l=>`<div class="card lesson" onclick="openLesson('${c.id}','${l.id}')"><b>${pr.completed.includes(l.id)?'✓ ':''}${esc(l.title)}</b><span class="muted"> · ${l.estMinutes||''} min</span><p class="muted">${esc(clipWords(l.intro,140))}</p></div>`).join('')}
     <p><button class="btn" onclick="openLesson('${c.id}','${c.lessons[0]?c.lessons[0].id:''}')">Open course</button> <button class="btn ghost" onclick="openAssessment('${c.id}')">Take course assessment</button></p></div>`;
   }
   if(customLessonsList.length){
@@ -1225,9 +1263,31 @@ async function showLearn(filter,level){
   </div>`;
 }
 async function openLesson(courseId,lessonId,restoreQuizHtml){
+  // In-flight guard (FINDINGS-4 §6): a double-click must not stack two opens.
+  if(window._openLessonBusy)return; window._openLessonBusy=true;
+  try{
+  // Immediate feedback (FINDINGS-4 §6): show the loading state
+  // synchronously, before the first await — a click must never sit on an
+  // unchanged list while three fetches run. Skipped for the post-quiz
+  // re-render, which already has content.
+  const _m=document.getElementById('main');
+  if(_m&&!restoreQuizHtml)_m.innerHTML=pageHead([],'Loading lesson…','')+skeleton(3);
   await loadCurriculum();
   const course=courseById[courseId], lesson=lessonById[lessonId];
   if(!course||!lesson||lesson.courseId!==courseId){go('learn');return;}
+  // The light boot curriculum carries no lesson bodies: fetch the full
+  // lesson on demand (FINDINGS-3 R2) and merge it into the shared object
+  // so later opens reuse it. Custom lessons already carry their content.
+  if(lesson.explanation===undefined&&!lesson.custom){
+    const full=await api('/api/lessons/'+lessonId);
+    if(full&&!full.error)Object.assign(lesson,full);
+  }
+  // Mark the Learn nav active: the user explicitly asked for this lesson,
+  // so the stale-render guard must not silently abort the open when the
+  // request came from the Dashboard, Tutor, search or Notes (FINDINGS-4
+  // §6). The old viewClobbered check here is deleted, not kept.
+  document.querySelectorAll('nav button[data-view]').forEach(b=>b.classList.remove('active'));
+  const _lb=document.querySelector('nav button[data-view="learn"]'); if(_lb){_lb.classList.add('active');const _g=_lb.closest('.nav-group');if(_g)setGroupOpen(_g.dataset.group,true);}
   // Custom lesson (owner-approved extra): simple viewer — no quiz,
   // assignment or bookmark; completion is ungated server-side.
   if(lesson.custom){
@@ -1245,10 +1305,8 @@ async function openLesson(courseId,lessonId,restoreQuizHtml){
     </div>`;
     return;
   }
-  const sum=await loadLearnSummary();
-  const subsR=await api('/api/assignments');
+  const [sum,subsR]=await Promise.all([loadLearnSummary(),api('/api/assignments')]);
   const mySubs=(subsR&&subsR.assignments||[]).filter(s=>s.lessonId===lessonId);
-  if(viewClobbered('learn','learn-seo','learn-geo','learn-aeo'))return;
   setCrumbs(['Learn','Learning Paths',course.title,lesson.title]);
   const pr=currentProgress();
   const completed=pr.completed.includes(lessonId);
@@ -1302,15 +1360,21 @@ async function openLesson(courseId,lessonId,restoreQuizHtml){
     </div></section>
     <aside class="learn-right card" aria-label="Lesson progress and help"><h3 style="margin-top:0">Your progress</h3><p><b>${cp.done}/${cp.total}</b> lessons done in ${esc(course.title)} · <b>${sum?sum.points:pr.points||0}</b> points total</p>${scoreBar(cp.pct)}<h3>Related lessons</h3>${related.map(x=>`<p>📚 <b>${esc(x.title)}</b><br><span class="muted">${esc(x.course?x.course.title:'')}</span><br><button class="btn ghost" onclick="openLesson('${x.courseId}','${x.id}')">Open lesson</button></p>`).join('')||'<p class="muted">No other lessons in this course.</p>'}<h3>Stuck?</h3><p><button class="btn gold" onclick="askTutorPrefill(this.dataset.q)" data-q="Teach me about ${esc(lesson.title)} from the ${esc(course.title)} course.">💬 Ask the AI Tutor about this lesson</button></p><p><button class="btn ghost" onclick="go('notes')">My notes &amp; saved lessons</button></p></aside>
   </div>`;
+  }finally{window._openLessonBusy=false;}
 }
 function assignSubsHtml(subs){
   if(!subs||!subs.length)return '<p class="muted">No submissions for this lesson yet.</p>';
   return '<h4>Your submissions</h4>'+subs.map(s=>`<p>📝 Submitted ${fmtDT(s.at)} — status: <b>${esc(s.status||'submitted')}</b><br><span class="muted">${esc((s.text||'').slice(0,200))}${(s.text||'').length>200?'…':''}</span></p>`).join('');
 }
 async function loadLessonQuiz(lessonId){
+  // Retry reset (FINDINGS-4 §7): clear the previous result and the stale
+  // token/lesson state BEFORE fetching, so a retried quiz can never show
+  // the old result or submit under a token for the wrong lesson.
+  const _res=document.getElementById('lessonQuizRes'); if(_res)_res.innerHTML='';
+  lessonQuizToken=null; lessonQuizLesson=lessonId;
   const box=document.getElementById('lessonQuiz'); if(!box)return;
   box.innerHTML='<p class="muted">Loading quiz questions…</p>';
-  const d=await api('/api/lessons/'+lessonId+'/quiz');
+  const d=await api('/api/lessons/'+lessonId+'/quiz',{timeout:8000});
   if(!document.getElementById('lessonQuiz'))return;
   if(d.error){box.innerHTML=`<p style="color:var(--crit)"><b>${esc(d.error)}</b></p><button class="btn ghost" onclick="loadLessonQuiz('${lessonId}')">Try again</button>`;return;}
   lessonQuizToken=d.token; lessonQuizLesson=lessonId;
@@ -1323,7 +1387,14 @@ async function submitLessonQuiz(lessonId){
   if(!lessonQuizToken||lessonQuizLesson!==lessonId){res.innerHTML='<p style="color:var(--crit)">Quiz session expired — load the quiz again.</p>';return;}
   const d=await api('/api/lessons/'+lessonId+'/quiz/submit',{method:'POST',body:JSON.stringify({answers,token:lessonQuizToken})});
   lessonQuizToken=null;
-  if(d.error){res.innerHTML=`<p style="color:var(--crit)"><b>${esc(d.error)}</b></p><button class="btn ghost" onclick="loadLessonQuiz('${lessonId}')">Load fresh questions</button>`;return;}
+  if(d.error){
+    // Session expired (FINDINGS-2 secondary): the one-time quiz token
+    // lives in server memory and is lost on restart. Load a fresh quiz
+    // and say so plainly instead of leaving the learner stuck.
+    if(/token/i.test(d.error)){await loadLessonQuiz(lessonId);const _r=document.getElementById('lessonQuizRes');if(_r)_r.innerHTML='<p class="warn">Your quiz session expired, so a fresh quiz has been loaded.</p>';}
+    else res.innerHTML=`<p style="color:var(--crit)"><b>${esc(d.error)}</b></p><button class="btn ghost" onclick="loadLessonQuiz('${lessonId}')">Load fresh questions</button>`;
+    return;
+  }
   const resultHtml=`<div class="card"><h3>Score: ${d.score}/${d.total} (${d.pct}%) — ${d.passed?'✅ Passed — lesson complete! (+5 points)':'❌ Not yet passed — you need 3/3'}</h3><p class="muted">${esc(d.message||'')}</p>${(d.results||[]).map(r=>`<p>${r.ok?'✅':'❌'} ${esc(r.question)}<br><span class="muted">${esc(r.explanation||'')}</span></p>`).join('')}${d.passed?`<p><button class="btn ghost" onclick="loadLessonQuiz('${lessonId}')">Retake quiz for practice</button></p>`+(d.nextLessonId?`<p><button class="btn" onclick="openLessonById('${d.nextLessonId}')">Next lesson: ${esc(d.nextLessonTitle||'')}</button></p>`:'<p><b>That was the last lesson — well done!</b></p>'):`<p><button class="btn" onclick="loadLessonQuiz('${lessonId}')">Retry quiz (fresh questions)</button></p>`}</div>`;
   if(d.passed){
     window._quizPassedLesson=lessonId;
@@ -1376,7 +1447,14 @@ async function submitAssessment(courseId,auto){
   if(!assessmentToken||assessmentCourse!==courseId){res.innerHTML='<p style="color:var(--crit)">Assessment session expired — start a new assessment.</p>';return;}
   const d=await api('/api/courses/'+courseId+'/assessment/submit',{method:'POST',body:JSON.stringify({answers,token:assessmentToken})});
   assessmentToken=null;
-  if(d.error){res.innerHTML=`<div class="card"><p style="color:var(--crit)"><b>${esc(d.error)}</b></p><p><button class="btn ghost" onclick="openAssessment('${courseId}')">Start a new assessment</button></p></div>`;return;}
+  if(d.error){
+    // Session expired (FINDINGS-2 secondary): the one-time assessment
+    // token lives in server memory and is lost on restart. Start a fresh
+    // assessment and say so instead of leaving the learner stuck.
+    if(/token/i.test(d.error)){await openAssessment(courseId);showToast('Your assessment session expired, so a fresh assessment has been loaded.');}
+    else res.innerHTML=`<div class="card"><p style="color:var(--crit)"><b>${esc(d.error)}</b></p><p><button class="btn ghost" onclick="openAssessment('${courseId}')">Start a new assessment</button></p></div>`;
+    return;
+  }
   if(d.certificate)window._certs=[...(window._certs||[]),d.certificate];
   learnSummary=null; await loadLearnSummary();
   const pr=await api('/api/progress'); if(!pr.error)progress=pr;
@@ -1681,32 +1759,42 @@ async function askTutor(preset, isRegen){
 }
 async function showPractice(){
   setCrumbs(['Learn','Practice Lab']);
-  await loadData();
+  // Shell + skeleton FIRST (FINDINGS-3 R1): never gate first paint on
+  // loadData() or any fetch. The four data fetches run in parallel and
+  // each fills its own section as it lands.
   const main=document.getElementById('main');
   main.innerHTML=pageHead([['Practice Lab']],'Practice Lab','Daily challenge, mock exam, flashcards, certificates and your weekly plan.')+skeleton(3);
-  const d=await api('/api/daily');
-  const st=await api('/api/settings'); if(st.settings)appSettings=st.settings;
-  if(viewClobbered('practice'))return;
-  const examPm=(appSettings&&appSettings.examPassMark!=null)?appSettings.examPassMark:70;
-  const examMin=(appSettings&&appSettings.examMinutes!=null)?appSettings.examMinutes:20;
-  const daily=d.error?null:d;
+  // Exam card renders from cached settings when available and is updated
+  // when settings land (FINDINGS-3 R5).
+  const examPm0=(appSettings&&appSettings.examPassMark!=null)?appSettings.examPassMark:70;
+  const examMin0=(appSettings&&appSettings.examMinutes!=null)?appSettings.examMinutes:20;
   const planText='SearchGuru AI — Weekly Learning Plan\nDay 1-2: '+nextLesson()+'\nDay 3: Take a course assessment\nDay 4: Daily challenge + audit a real site\nDay 5: Keyword research for your niche\nDay 6: Write one optimised outline\nDay 7: Mock exam practice';
   window._weeklyPlan=planText;
-  let dailyHtml='';
-  if(daily){
-    if(daily.completed){dailyHtml='<p class="muted">✅ You already completed today\'s challenge correctly.</p><p><b>'+esc(daily.challenge.q)+'</b></p>';}
-    else{dailyHtml='<p><b>'+esc(daily.challenge.q)+'</b></p>'+(daily.challenge.options||[]).map((o,i)=>'<button class="quiz-opt" onclick="this.parentElement.querySelectorAll(\'.quiz-opt\').forEach(b=>b.classList.remove(\'selected\'));this.classList.add(\'selected\');this.dataset.sel='+i+'">'+esc(o)+'</button>').join('')+'<p><b>Task:</b> '+esc(daily.challenge.task)+'</p><p class="muted">Worth '+daily.challenge.points+' points if correct (once per day).</p><button class="btn" onclick="submitDaily()">Check answer</button>';}
-  } else {dailyHtml='<p style="color:var(--crit)">'+esc(d.error)+'</p>';}
   main.innerHTML=pageHead([['Practice Lab']],'Practice Lab','Daily challenge, mock exam, flashcards, certificates and your weekly plan.')+`
-  <div class="card"><h3>Daily SEO Challenge</h3>${dailyHtml}<div id="dailyRes"></div></div>
-  <div class="card"><h3>Mock SEO Exam</h3><p>20 questions, ${examMin} minutes, certificate at ${examPm}%+.</p><button class="btn" onclick="startExam()">Start mock exam</button><div id="exam"></div></div>
+  <div class="card"><h3>Daily SEO Challenge</h3><div id="dailyBox">Loading…</div><div id="dailyRes"></div></div>
+  <div class="card"><h3>Mock SEO Exam</h3><p id="examLine">20 questions, ${examMin0} minutes, certificate at ${examPm0}%+.</p><button class="btn" onclick="startExam()">Start mock exam</button><div id="exam"></div></div>
   <div class="card"><h3>Flashcards</h3><p>Click a card to flip it.</p>${[['SEO','Search Engine Optimisation'],['GEO','Generative Engine Optimisation'],['AEO','Answer Engine Optimisation'],['E-E-A-T','Experience, Expertise, Authoritativeness, Trustworthiness'],['LCP','Largest Contentful Paint — loading speed metric']].map(c=>`<button class="quiz-opt" onclick="this.textContent=this.textContent.includes('—')?'${c[0]}':'${c[0]} — ${c[1]}'">${c[0]}</button>`).join('')}<p class="muted">Flashcards are a fixed set of 5 — no shuffle or progress tracking yet.</p></div>
   <div class="card"><h3>Your certificates</h3><div id="certs">Loading…</div></div>
   <div class="card"><h3>Leaderboard</h3><div id="lb">Loading…</div></div>
-  <div class="card"><h3>Weekly Learning Plan</h3><pre style="white-space:pre-wrap;font-family:inherit">${esc(planText)}</pre><button class="btn" onclick="location.href='mailto:${esc(me?me.email:'')}?subject=SearchGuru AI — Weekly Learning Plan&body='+encodeURIComponent(window._weeklyPlan)">Email this plan to me</button><p class="muted">Opens your own email app with just the plan above — no email is sent from the app itself.</p></div>`;
-  const c=await api('/api/certificates'); const allCerts=c.certificates||[]; document.getElementById('certs').innerHTML=allCerts.length?allCerts.map(x=>`<p>🏆 ${esc(x.title)} — ${new Date(x.at).toLocaleDateString()} <button class="btn ghost" onclick="viewCertificate('${x.id}')">View certificate</button></p>`).join(''):'No certificates yet — pass a course assessment after completing its lessons.';
-  window._certs=allCerts;
-  const lb=await api('/api/leaderboard'); document.getElementById('lb').innerHTML=lb.leaderboard&&lb.leaderboard.length?lb.leaderboard.map((r,i)=>`<p>${i+1}. <b>${esc(r.name)}</b> — ${r.points} points · ${esc(r.tier||'')}</p>`).join(''):'No activity yet — complete lessons and quizzes to earn points.';
+  <div class="card"><h3>Weekly Learning Plan</h3><pre id="weeklyPlanPre" style="white-space:pre-wrap;font-family:inherit">${esc(planText)}</pre><button class="btn" onclick="location.href='mailto:${esc(me?me.email:'')}?subject=SearchGuru AI — Weekly Learning Plan&body='+encodeURIComponent(window._weeklyPlan)">Email this plan to me</button><p class="muted">Opens your own email app with just the plan above — no email is sent from the app itself.</p></div>`;
+  const fill=(id,html)=>{const el=document.getElementById(id);if(el)el.innerHTML=html;};
+  // Progress data (needed for nextLesson() in the plan) — refresh the
+  // plan line once it lands instead of blocking the paint on it.
+  loadData().then(()=>{const el=document.getElementById('weeklyPlanPre');if(el){const pt='SearchGuru AI — Weekly Learning Plan\nDay 1-2: '+nextLesson()+'\nDay 3: Take a course assessment\nDay 4: Daily challenge + audit a real site\nDay 5: Keyword research for your niche\nDay 6: Write one optimised outline\nDay 7: Mock exam practice';el.textContent=pt;window._weeklyPlan=pt;}}).catch(()=>{});
+  // Daily challenge.
+  (async()=>{const d=await api('/api/daily',{timeout:8000}); if(viewClobbered('practice'))return;
+    let dailyHtml='';
+    if(d&&!d.error){
+      if(d.completed){dailyHtml='<p class="muted">✅ You already completed today\'s challenge correctly.</p><p><b>'+esc(d.challenge.q)+'</b></p>';}
+      else{dailyHtml='<p><b>'+esc(d.challenge.q)+'</b></p>'+(d.challenge.options||[]).map((o,i)=>'<button class="quiz-opt" onclick="this.parentElement.querySelectorAll(\'.quiz-opt\').forEach(b=>b.classList.remove(\'selected\'));this.classList.add(\'selected\');this.dataset.sel='+i+'">'+esc(o)+'</button>').join('')+'<p><b>Task:</b> '+esc(d.challenge.task)+'</p><p class="muted">Worth '+d.challenge.points+' points if correct (once per day).</p><button class="btn" onclick="submitDaily()">Check answer</button>';}
+    } else {dailyHtml='<p style="color:var(--crit)">'+esc((d&&d.error)||'Failed to load the daily challenge.')+'</p>';}
+    fill('dailyBox',dailyHtml);})();
+  // Settings: update the exam line if settings differ from the cached values.
+  (async()=>{await loadSettings(); const examPm=(appSettings&&appSettings.examPassMark!=null)?appSettings.examPassMark:70; const examMin=(appSettings&&appSettings.examMinutes!=null)?appSettings.examMinutes:20; fill('examLine','20 questions, '+examMin+' minutes, certificate at '+examPm+'%+.');})();
+  // Certificates.
+  (async()=>{const c=await api('/api/certificates',{timeout:8000}); if(viewClobbered('practice'))return; const allCerts=(c&&c.certificates)||[]; fill('certs',allCerts.length?allCerts.map(x=>`<p>🏆 ${esc(x.title)} — ${new Date(x.at).toLocaleDateString()} <button class="btn ghost" onclick="viewCertificate('${x.id}')">View certificate</button></p>`).join(''):'No certificates yet — pass a course assessment after completing its lessons.'); window._certs=allCerts;})();
+  // Leaderboard.
+  (async()=>{const lb=await api('/api/leaderboard',{timeout:8000}); if(viewClobbered('practice'))return; fill('lb',lb&&lb.leaderboard&&lb.leaderboard.length?lb.leaderboard.map((r,i)=>`<p>${i+1}. <b>${esc(r.name)}</b> — ${r.points} points · ${esc(r.tier||'')}</p>`).join(''):'No activity yet — complete lessons and quizzes to earn points.');})();
 }
 async function submitDaily(){
   const sel=document.querySelector('#main .card .quiz-opt.selected[data-sel]');
@@ -1742,7 +1830,14 @@ async function submitExam(auto){
   const cards=document.querySelectorAll('#exam .card'); const answers=[...cards].map(c=>{const s=c.querySelector('[data-sel]');return s?+s.dataset.sel:-1;});
   const d=await api('/api/exam/submit',{method:'POST',body:JSON.stringify({token:examToken,answers})});
   const res=document.getElementById('examRes'); if(!res)return;
-  if(d.error){res.innerHTML=`<div class="card"><p style="color:var(--crit)"><b>${esc(d.error)}</b></p></div>`;return;}
+  if(d.error){
+    // Session expired (FINDINGS-2 secondary): the one-time exam token
+    // lives in server memory and is lost on restart. Start a fresh exam
+    // and say so instead of leaving the learner stuck.
+    if(/token/i.test(d.error)){await startExam();showToast('Your exam session expired, so a fresh exam has been loaded.');}
+    else res.innerHTML=`<div class="card"><p style="color:var(--crit)"><b>${esc(d.error)}</b></p></div>`;
+    return;
+  }
   res.innerHTML=`<div class="card"><h3>Exam: ${d.score}/${d.total} (${d.pct}%) — ${d.passed?'✅ Passed':'❌ Not passed yet'}${auto?' (auto-submitted at time up)':''}</h3>${d.certificateIssued?'<p>🏆 Certificate issued for the mock exam!</p>':''}${d.certificate?'<p><button class="btn ghost" onclick="viewCertificate(\''+d.certificate.id+'\')">View certificate</button></p>':''}</div>`;
   if(d.certificate)window._certs=[...(window._certs||[]),d.certificate];
   await refreshNotifBadge();
@@ -1915,7 +2010,7 @@ async function runAudit(){
 function showAuditTab(name){const root=document.getElementById('auditTabs');if(!root)return;root.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('hidden',p.dataset.tab!==name));root.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));}
 async function loadAuditHistory(){
   const boxes=[...document.querySelectorAll('.auditHistBox')]; if(!boxes.length)return;
-  const d=await api('/api/reports?type=seo-audit');
+  const d=await api('/api/reports?type=seo-audit&summary=1');
   if(d.error){boxes.forEach(el=>el.innerHTML=`<p style="color:var(--crit)">${esc(d.error)}</p>`);return;}
   const list=d.reports||[];
   if(!list.length){boxes.forEach(el=>el.innerHTML=emptyState('🔍','No audits yet — run your first Website Audit.'));return;}
@@ -1977,7 +2072,7 @@ async function showProjects(){
   const d=await api('/api/projects');
   if(d.error){main.innerHTML=pageHead([['My Projects']],'My Projects','')+errBox(d.error,"showProjects()");return;}
   const list=d.projects||[];
-  const repR=await api('/api/reports');
+  const repR=await api('/api/reports?summary=1');
   const counts={};
   if(repR&&repR.reports){for(const r of repR.reports){if(!r.projectId)continue;const c=counts[r.projectId]=counts[r.projectId]||{reports:0,audits:0,keywords:0,latest:0};c.reports++;if(r.type==='seo-audit')c.audits++;if(r.type==='keyword')c.keywords++;const t=new Date(r.createdAt).getTime();if(t>c.latest)c.latest=t;}}
   window._pjCounts=counts;
@@ -2164,9 +2259,9 @@ async function showAchievements(){
 async function showSettings(){
   if(!me){showAuthPanel('login');return;}
   setCrumbs(['Account','Settings']);
-  const st=await api('/api/settings'); if(st.settings)appSettings=st.settings;
+  await loadSettings();
   const meR=await api('/api/auth/me'); if(meR.user)me=meR.user;
-  const convs=(await api('/api/tutor/conversations')).conversations||[];
+  const convs=(await api('/api/tutor/conversations?summary=1')).conversations||[];
   const notifPref=localStorage.getItem('sg_notif_pref')||'on';
   if(viewClobbered('settings'))return;
   document.getElementById('main').innerHTML=pageHead([['Settings']],'Settings','Your profile, password, preferences and data.')+`
@@ -2320,8 +2415,11 @@ async function testGpt(){const d=await api('/api/admin/test-gpt',{method:'POST'}
   // visitors. The app shell is shown only after a successful login or
   // signup (or an Admin login at /admin-login); the auth card opens from
   // the homepage's Log in / Sign up buttons.
-  try{const s=await api('/api/settings'); if(s.settings){appSettings=s.settings;applyAppTitle();}}catch{}
-  if(token){try{const d=await api('/api/auth/me'); if(d.user){me=d.user;enter();return;}}catch{}}
+  // Boot fetches run in parallel with a short timeout (FINDINGS-3 R4):
+  // settings and the session check do not wait on each other, and a slow
+  // settings response never holds the homepage hostage.
+  const [_bootS,_bootMe]=await Promise.all([loadSettings(),(async()=>{if(token){try{const d=await api('/api/auth/me',{timeout:8000}); if(d.user){me=d.user;enter();return true;}}catch{}}return false;})()]);
+  if(_bootMe)return;
   // No valid session: show the public homepage (not the login card).
   showPublicHome();
 })();
