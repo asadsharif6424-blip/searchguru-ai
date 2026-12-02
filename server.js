@@ -10,15 +10,12 @@ const modules = require('./lessons');
 const PORT = process.env.PORT || 3000;
 // Admin login (owner only) — username + password, NO PIN. The old Admin PIN
 // is dead: nothing in this file accepts a PIN any more.
-// The password itself is NEVER stored here — only its scrypt salted hash
-// (salt + hash below, generated from the owner's password). To override the
-// built-in credentials, set env vars ADMIN_USERNAME and/or
-// ADMIN_PASSWORD_HASH (format "salt:hexhash"). The owner can also change
-// both from Admin > Security & data; that stores the new hash in
-// data/db.json settings (never in a repo file).
-const ADMIN_DEFAULT_USERNAME = 'asadsg-admin';
-const ADMIN_DEFAULT_SALT = 'a939ec847505184c427c2bab9d1b2f98';
-const ADMIN_DEFAULT_HASH = '61f34f8d9e178e65d23c690fa1d0816bda9b4a1b1bf1c97f4a08922fd16548cacd42883c2632a124f49853a619e6f5821cc93e810761e64b43118f38876a80e2';
+// There is NO built-in admin login in this file any more. The password
+// itself is NEVER stored here — only the Hostinger env vars ADMIN_USERNAME
+// and ADMIN_PASSWORD_HASH (format "salt:hexhash") unlock Admin. The owner
+// can also change both from Admin > Security & data; that stores the new
+// hash in data/db.json settings (never in a repo file). Without env vars
+// or a changed password, Admin login fails.
 const ADMIN_ENV_USERNAME = process.env.ADMIN_USERNAME || '';
 const ADMIN_ENV_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'searchguru-dev-secret-change-me';
@@ -116,24 +113,25 @@ function requireAdmin(req, res, next) {
   if (!t || !db.adminTokens.find(x => x.token === t && new Date(x.expires) > new Date())) return res.status(403).json({ error: 'Admin is locked. Log in at /admin-login with the Admin ID and password.' });
   next();
 }
-// --- admin credentials: env override > owner-changed values in db.settings > built-in default ---
+// --- admin credentials: env override > owner-changed values in db.settings ---
+// No built-in default: without env vars or a changed password, Admin login fails.
 function parseEnvHash(v) {
   if (!v) return null;
   const i = v.indexOf(':');
   if (i > 0) return { salt: v.slice(0, i), hash: v.slice(i + 1) };
-  return { salt: ADMIN_DEFAULT_SALT, hash: v };
+  return null;
 }
 function currentAdminCreds() {
   if (ADMIN_ENV_USERNAME || ADMIN_ENV_PASSWORD_HASH) {
     const envHash = parseEnvHash(ADMIN_ENV_PASSWORD_HASH);
-    return { username: ADMIN_ENV_USERNAME || db.settings.adminUsername || ADMIN_DEFAULT_USERNAME,
-      salt: envHash ? envHash.salt : (db.settings.adminSalt || ADMIN_DEFAULT_SALT),
-      hash: envHash ? envHash.hash : (db.settings.adminHash || ADMIN_DEFAULT_HASH),
+    return { username: ADMIN_ENV_USERNAME || db.settings.adminUsername || '',
+      salt: envHash ? envHash.salt : (db.settings.adminSalt || ''),
+      hash: envHash ? envHash.hash : (db.settings.adminHash || ''),
       fromEnv: true };
   }
-  return { username: db.settings.adminUsername || ADMIN_DEFAULT_USERNAME,
-    salt: db.settings.adminSalt || ADMIN_DEFAULT_SALT,
-    hash: db.settings.adminHash || ADMIN_DEFAULT_HASH,
+  return { username: db.settings.adminUsername || '',
+    salt: db.settings.adminSalt || '',
+    hash: db.settings.adminHash || '',
     fromEnv: false };
 }
 function verifyAdminPassword(pw, creds) {

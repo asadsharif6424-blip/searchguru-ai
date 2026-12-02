@@ -77,23 +77,30 @@ npm start
 - The owner logs in by opening the hidden page directly:
   **https://searchguru.digitalpirmahal.com/admin-login**
   (locally: http://localhost:3000/admin-login) and entering the **Admin ID
-  name + password**. The password is never written in this repo — it is
-  stored only as a scrypt salted hash (in `server.js` as the built-in
-  default, or in `data/db.json` settings after the owner changes it).
-- Default Admin ID: `asadsg-admin`. The owner was given the password
+  name + password**. The password is never written in this repo.
+- There is **no built-in Admin login in the code any more** (the old
+  hardcoded default was removed 2026-12-02). Admin unlocks ONLY from the
+  Hostinger env vars below, or from a password the owner changed in
+  Admin → Security & data (stored in `data/db.json` settings — wiped on
+  every redeploy, so the env vars are the durable login).
+- Admin ID: `asadsg-admin`. The owner was given the password
   separately (it is NOT in this file, in `.env.example`, or in the code).
 - After 5 wrong tries, Admin login pauses for 5 minutes. A successful
   login lasts up to 12 hours on that device.
 - **Change it:** once logged in, go to Admin → Security & data → enter the
   current password, then set a new Admin ID and/or password. It is stored
   server-side in `data/db.json` settings as a fresh scrypt salted hash.
-- **Overrides (optional env vars):** `ADMIN_USERNAME` and
-  `ADMIN_PASSWORD_HASH` (format `salt:hexhash`). If set, they override the
-  built-in / changed credentials, and changing credentials in the Admin
-  panel will be refused with a message to change the env vars instead.
+  To make a new password survive redeploys, generate its hash with
+  `node scripts/generate-admin-hash.js "NewPassword"` and set the two
+  env vars below in Hostinger instead.
+- **Required env vars (Hostinger → Environment variables):**
+  `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` (format `salt:hexhash`).
+  If they are set, they are the Admin login; changing credentials in the
+  Admin panel will be refused with a message to change the env vars
+  instead. If they are NOT set and no changed password exists in
+  `data/db.json`, Admin login fails.
 - The old Admin PIN is dead — no endpoint accepts a PIN, and the
-  `ADMIN_PIN` env var (if still set on Hostinger) is ignored. Remove it
-  from Hostinger → Environment variables when you next deploy.
+  `ADMIN_PIN` env var was removed from Hostinger on 2026-12-02.
 
 ## Hostinger deployment (searchguru.digitalpirmahal.com)
 
