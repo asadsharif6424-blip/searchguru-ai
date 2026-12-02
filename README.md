@@ -15,16 +15,18 @@ an Admin login — see "Admin login" below).
 
 ## What is inside
 
-- **7 modules / 42 lessons** — SEO Fundamentals, Technical SEO, On-Page SEO,
-  Off-Page SEO, GEO, AEO, Practical AI SEO Tools — with real lesson content,
-  key points and assignments.
-- **Quizzes** — 5 questions per module with explanations, pass mark configurable
-  (default 70%). Certificates when a module's lessons are done and its quiz is passed.
+- **3 levels / 37 courses / 203 lessons** — Beginner, Intermediate and Advanced
+  paths covering SEO, GEO, AEO and AI SEO tools — every lesson has learning
+  objectives, explanation, examples, a step-by-step tutorial, tools, common
+  mistakes, an exercise, a 3-question quiz, a summary and further learning.
+- **Quizzes** — 3 questions per lesson (pass 3/3 to complete the lesson) and an
+  8-question assessment per course (70% pass). Certificates when a course's
+  lessons are done and its assessment is passed.
 - **AI Tutor** — answers SEO/GEO/AEO questions in English, Urdu or Roman Urdu.
   Works from a built-in knowledge base by default (fallback mode).
   If `OPENAI_API_KEY` is set, the tutor uses live GPT (`gpt-4o-mini` by default).
   No key is ever hard-coded; add it only as an environment variable.
-- **Practice** — Mock SEO exam (15 questions, 20-minute timer, certificate at 70%+),
+- **Practice** — Mock SEO exam (20 questions, 20-minute timer, certificate at 70%+),
   flashcards, certificates list.
 - **Tools (10, each opens in a full page)** — Daily SEO Challenge, Website Audit
   (real server-side fetch: title, meta, headings, alt text, links, viewport,

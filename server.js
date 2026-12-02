@@ -5,7 +5,81 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const modules = require('./lessons');
+const curriculum = require('./lessons'); // v2: { version, levels, LEGACY_MODULES }
+
+// ---------- curriculum indexes (lessons.js v2: 3 levels x 37 courses, 203 lessons) ----------
+// Lesson IDs are immutable — progress rows are keyed by ID. These indexes
+// are built once at boot from lessons.js; nothing here mutates the data.
+const LEGACY_MODULES = curriculum.LEGACY_MODULES || {};
+const LEVELS = curriculum.levels || [];
+const ALL_COURSES = LEVELS.flatMap(lv => lv.courses || []);
+const ALL_LESSONS = ALL_COURSES.flatMap(c => c.lessons || []);
+const LESSON_BY_ID = new Map(ALL_LESSONS.map(l => [l.id, l]));
+const COURSE_BY_ID = new Map(ALL_COURSES.map(c => [c.id, c]));
+const COURSE_OF_LESSON = new Map();
+ALL_COURSES.forEach(c => (c.lessons || []).forEach(l => COURSE_OF_LESSON.set(l.id, c)));
+const findLesson = id => LESSON_BY_ID.get(id) || null;
+const findCourse = id => COURSE_BY_ID.get(id) || null;
+// First new course a legacy module's lessons landed in (map §6 Q6): a
+// legacy moduleId on a custom lesson maps here during the transition.
+const LEGACY_FIRST_COURSE = { m1: 'B02', m2: 'I05', m3: 'B07', m4: 'B08', m5: 'B11', m6: 'B10', m7: 'I10' };
+// Strip `answer` from questions for any client response — answers never
+// leave the server (same rule as the exam-token pattern).
+const stripAnswers = qs => (qs || []).map(q => { const { answer, ...rest } = q; return rest; });
+// Shuffle question order AND option order server-side per request.
+// Returns { questions (no answers), answers: correct option index per question }.
+function shuffleQuestions(qs) {
+  const order = qs.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+  const questions = [], answers = [];
+  for (const oi of order) {
+    const q = qs[oi];
+    const oOrder = q.options.map((_, i) => i);
+    for (let i = oOrder.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [oOrder[i], oOrder[j]] = [oOrder[j], oOrder[i]]; }
+    const { answer, ...rest } = q;
+    questions.push({ ...rest, options: oOrder.map(i => q.options[i]) });
+    answers.push(oOrder.indexOf(q.answer));
+  }
+  return { questions, answers };
+}
+// Full lesson for the client: all 11-part content, quiz questions WITHOUT answers.
+function publicLesson(l) { const { quiz, ...rest } = l; return { ...rest, quiz: stripAnswers(quiz) }; }
+function publicCourse(c) {
+  return { id: c.id, title: c.title, order: c.order, level: c.level, description: c.description,
+    prerequisites: c.prerequisites || [], legacyModuleId: c.legacyModuleId || null,
+    lessons: (c.lessons || []).map(publicLesson),
+    assessment: c.assessment ? { id: c.assessment.id, title: c.assessment.title, passMark: c.assessment.passMark,
+      timeLimitMinutes: c.assessment.timeLimitMinutes, questionCount: c.assessment.questions.length,
+      questions: stripAnswers(c.assessment.questions) } : null };
+}
+// Approved custom lessons (admin-approved, map §6 Q6): listed separately so
+// the 203-lesson curriculum stays pure; each carries courseId and/or moduleId.
+function approvedCustomLessons() { return (db.customLessons || []).filter(l => l.status === 'approved'); }
+function publicCurriculum() {
+  return { version: curriculum.version || 2,
+    levels: LEVELS.map(lv => ({ id: lv.id, title: lv.title, order: lv.order, courses: (lv.courses || []).map(publicCourse) })),
+    customLessons: approvedCustomLessons().map(l => ({ id: l.id, title: l.title, content: l.content || '', moduleId: l.moduleId || null, courseId: l.courseId || null })),
+    totals: { levels: LEVELS.length, courses: ALL_COURSES.length, lessons: ALL_LESSONS.length,
+      totalMinutes: ALL_LESSONS.reduce((s, l) => s + (l.estMinutes || 0), 0) } };
+}
+// Legacy adapter: the OLD 7-module shape, synthesised from the new data
+// (content = intro + explanation, keyPoints = objectives, assignment =
+// exercise.task). The module quizzes are retired, so quizCount is 0.
+function legacyModulesShape() {
+  const approved = approvedCustomLessons();
+  return Object.values(LEGACY_MODULES).map(lm => {
+    const lessons = lm.lessons.map(ref => {
+      const l = findLesson(ref.id); if (!l) return null;
+      return { id: l.id, title: l.title, level: l.level,
+        content: (l.intro || '') + '\n\n' + (l.explanation || ''),
+        keyPoints: l.objectives || [], assignment: (l.exercise && l.exercise.task) || '' };
+    }).filter(Boolean);
+    const custom = approved.filter(x => x.moduleId === lm.id).map(x => ({ id: x.id, title: x.title, content: x.content || '',
+      keyPoints: ['Custom lesson approved by the owner.'], assignment: 'Apply this lesson on a real page and measure the result.' }));
+    return { id: lm.id, title: lm.title, level: lm.level, description: lm.description,
+      lessons: [...lessons, ...custom], quizCount: 0, legacyQuizRetired: true, replacedByCourses: lm.replacedByCourses || [] };
+  });
+}
 
 const PORT = process.env.PORT || 3000;
 // Admin login (owner only) — username + password, NO PIN. The old Admin PIN
@@ -62,10 +136,11 @@ function defaultDb() {
   return { users: [], sessions: [], progress: [], quizAttempts: [], notes: [],
     certificates: [], customLessons: [], dailyOverrides: [], conversations: [], tokenUsage: [],
     reports: [], projects: [], notifications: [], dailyCompletions: [],
+    lessonQuizAttempts: [], assessmentAttempts: [], bookmarks: [], assignmentSubmissions: [],
     settings: { appTitle: 'SearchGuru AI', tagline: 'Learn SEO, GEO & AEO — from zero to professional.', announcement: '', quizPassMark: 70, examPassMark: 70, examMinutes: 20, dailyPoints: 20 },
     adminTokens: [] };
 }
-const _DB_COLLECTIONS = ['users', 'sessions', 'progress', 'quizAttempts', 'notes', 'certificates', 'customLessons', 'dailyOverrides', 'conversations', 'tokenUsage', 'adminTokens', 'reports', 'projects', 'notifications', 'dailyCompletions'];
+const _DB_COLLECTIONS = ['users', 'sessions', 'progress', 'quizAttempts', 'notes', 'certificates', 'customLessons', 'dailyOverrides', 'conversations', 'tokenUsage', 'adminTokens', 'reports', 'projects', 'notifications', 'dailyCompletions', 'lessonQuizAttempts', 'assessmentAttempts', 'bookmarks', 'assignmentSubmissions'];
 function ensureCollections(d) {
   for (const k of _DB_COLLECTIONS) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.settings || typeof d.settings !== 'object') d.settings = defaultDb().settings;
@@ -159,6 +234,10 @@ function deleteUserRows(userId) {
   db.sessions = db.sessions.filter(x => x.userId !== userId);
   db.progress = db.progress.filter(x => x.userId !== userId);
   db.quizAttempts = db.quizAttempts.filter(x => x.userId !== userId);
+  db.lessonQuizAttempts = (db.lessonQuizAttempts || []).filter(x => x.userId !== userId);
+  db.assessmentAttempts = (db.assessmentAttempts || []).filter(x => x.userId !== userId);
+  db.bookmarks = (db.bookmarks || []).filter(x => x.userId !== userId);
+  db.assignmentSubmissions = (db.assignmentSubmissions || []).filter(x => x.userId !== userId);
   db.notes = (db.notes || []).filter(x => x.userId !== userId);
   db.certificates = (db.certificates || []).filter(x => x.userId !== userId);
   db.conversations = (db.conversations || []).filter(x => x.userId !== userId);
@@ -168,14 +247,20 @@ function deleteUserRows(userId) {
   db.notifications = (db.notifications || []).filter(x => x.userId !== userId);
   db.tokenUsage = (db.tokenUsage || []).filter(x => x.userId !== userId);
 }
-// Points (H2): best-score counting, never sum of re-takes.
-// 5 per completed lesson + best quiz score once per module + best exam score
-// once + dailyPoints per correct daily completion. Tiers: Beginner 0+,
-// Learner 100+, Achiever 200+, SEO Pro 300+. Honest single-pass max ≈ 260
-// (42x5 lessons = 210 + 7 quizzes x5 = 35 + exam 15) + daily accrual.
+// Points (H2, recalibrated map §6 Q4): best-score counting, never sum of re-takes.
+// 5 per completed lesson + best assessment score once per course (max 8)
+// + best exam score once + dailyPoints per correct daily completion.
+// Grandfathered: best legacy module-quiz scores (old quizAttempts rows) still count.
+// Tiers: Beginner 0+, Learner 250+, Achiever 600+, SEO Pro 1000+.
+// Honest single-pass max = 203x5 lessons (1015) + 37x8 assessments (296)
+// + exam 20 = 1,331 (before daily accrual).
 function computePoints(userId) {
   const lessons = new Set(db.progress.filter(x => x.userId === userId).map(x => x.lessonId));
   let pts = lessons.size * 5;
+  const bestA = {};
+  (db.assessmentAttempts || []).filter(x => x.userId === userId)
+    .forEach(a => { bestA[a.courseId] = Math.max(bestA[a.courseId] || 0, a.score || 0); });
+  pts += Object.values(bestA).reduce((s, v) => s + v, 0);
   const best = {};
   db.quizAttempts.filter(x => x.userId === userId && x.type !== 'exam' && x.moduleId)
     .forEach(a => { best[a.moduleId] = Math.max(best[a.moduleId] || 0, a.score || 0); });
@@ -184,7 +269,71 @@ function computePoints(userId) {
   pts += (db.dailyCompletions || []).filter(x => x.userId === userId && x.correct).length * (db.settings.dailyPoints || 20);
   return pts;
 }
-function tierFor(p) { return p >= 300 ? 'SEO Pro' : p >= 200 ? 'Achiever' : p >= 100 ? 'Learner' : 'Beginner'; }
+function tierFor(p) { return p >= 1000 ? 'SEO Pro' : p >= 600 ? 'Achiever' : p >= 250 ? 'Learner' : 'Beginner'; }
+// Consecutive-day activity streak from REAL records only: any progress row,
+// lesson-quiz attempt, assessment attempt, legacy quiz/exam attempt, or
+// correct daily completion on a day counts as activity that day. A streak
+// ending yesterday still counts (no activity today yet is not a break).
+function activityStreak(userId) {
+  const days = new Set();
+  const add = a => { if (a) days.add(String(a).slice(0, 10)); };
+  db.progress.filter(x => x.userId === userId).forEach(x => add(x.at));
+  db.quizAttempts.filter(x => x.userId === userId).forEach(x => add(x.at));
+  (db.lessonQuizAttempts || []).filter(x => x.userId === userId).forEach(x => add(x.at));
+  (db.assessmentAttempts || []).filter(x => x.userId === userId).forEach(x => add(x.at));
+  (db.dailyCompletions || []).filter(x => x.userId === userId && x.correct).forEach(x => add(x.date));
+  const d = new Date(); d.setUTCHours(0, 0, 0, 0);
+  if (!days.has(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
+  let streak = 0;
+  while (days.has(d.toISOString().slice(0, 10))) { streak++; d.setUTCDate(d.getUTCDate() - 1); }
+  return streak;
+}
+// Everything the Learn dashboard needs, from real records only — no
+// invented numbers. Used by GET /api/progress (as `summary`) and
+// GET /api/learn/summary.
+function buildLearnSummary(userId) {
+  const completedIds = db.progress.filter(x => x.userId === userId).map(x => x.lessonId);
+  const completedSet = new Set(completedIds);
+  const quizPasses = new Set((db.lessonQuizAttempts || []).filter(x => x.userId === userId && x.passed).map(x => x.lessonId));
+  const bestLessonQuiz = {};
+  (db.lessonQuizAttempts || []).filter(x => x.userId === userId).forEach(a => { bestLessonQuiz[a.lessonId] = Math.max(bestLessonQuiz[a.lessonId] || 0, a.score || 0); });
+  const assessmentBest = {};
+  (db.assessmentAttempts || []).filter(x => x.userId === userId).forEach(a => { assessmentBest[a.courseId] = Math.max(assessmentBest[a.courseId] || 0, a.score || 0); });
+  const assessmentPassed = new Set((db.assessmentAttempts || []).filter(x => x.userId === userId && x.passed).map(x => x.courseId));
+  const certCourseIds = new Set(db.certificates.filter(c => c.userId === userId).map(c => c.moduleId));
+  const points = computePoints(userId);
+  const levels = LEVELS.map(lv => {
+    const courses = lv.courses || [];
+    const lessons = courses.flatMap(c => c.lessons || []);
+    const done = lessons.filter(l => completedSet.has(l.id)).length;
+    return { id: lv.id, title: lv.title, totalLessons: lessons.length, completedLessons: done,
+      totalCourses: courses.length, certifiedCourses: courses.filter(c => certCourseIds.has(c.id)).length };
+  });
+  const courses = ALL_COURSES.map(c => {
+    const ls = c.lessons || [];
+    const done = ls.filter(l => completedSet.has(l.id)).length;
+    return { courseId: c.id, title: c.title, level: c.level, order: c.order, totalLessons: ls.length,
+      completedLessons: done, pct: ls.length ? Math.round(done / ls.length * 100) : 0,
+      assessmentPassed: assessmentPassed.has(c.id), assessmentBest: (assessmentBest[c.id] === undefined ? null : assessmentBest[c.id]),
+      certificate: certCourseIds.has(c.id) };
+  });
+  const nextLesson = ALL_LESSONS.find(l => !completedSet.has(l.id)) || null;
+  const recentlyStudied = [
+    ...db.progress.filter(x => x.userId === userId).map(x => ({ kind: 'lesson-complete', lessonId: x.lessonId, at: x.at })),
+    ...(db.lessonQuizAttempts || []).filter(x => x.userId === userId).map(x => ({ kind: 'lesson-quiz', lessonId: x.lessonId, score: x.score, passed: x.passed, at: x.at })),
+    ...(db.assessmentAttempts || []).filter(x => x.userId === userId).map(x => ({ kind: 'assessment', courseId: x.courseId, score: x.score, passed: x.passed, at: x.at })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 10);
+  const bookmarks = (db.bookmarks || []).filter(b => b.userId === userId).map(b => b.lessonId);
+  const assignments = (db.assignmentSubmissions || []).filter(a => a.userId === userId);
+  return { completed: completedIds, quizPassedLessons: [...quizPasses], bestLessonQuiz, assessmentBest,
+    assessmentPassed: [...assessmentPassed], points, tier: tierFor(points), streak: activityStreak(userId),
+    levels, courses,
+    nextLesson: nextLesson ? { id: nextLesson.id, title: nextLesson.title, courseId: nextLesson.courseId, level: nextLesson.level } : null,
+    recentlyStudied, bookmarks,
+    assignments: { submitted: assignments.length, lessons: [...new Set(assignments.map(a => a.lessonId))] },
+    totals: { lessons: ALL_LESSONS.length, courses: ALL_COURSES.length, levels: LEVELS.length,
+      totalMinutes: ALL_LESSONS.reduce((s, l) => s + (l.estMinutes || 0), 0) } };
+}
 function notifyUser(userId, kind, text) {
   if (!Array.isArray(db.notifications)) db.notifications = [];
   db.notifications.push({ id: uid('nt'), userId, kind, text, at: new Date().toISOString(), read: false });
@@ -270,6 +419,10 @@ app.get('/api/auth/export', requireAuth, (req, res) => {
   const id = req.user.id;
   res.json({ user: publicUser(req.user),
     progress: db.progress.filter(x => x.userId === id), quizAttempts: db.quizAttempts.filter(x => x.userId === id),
+    lessonQuizAttempts: (db.lessonQuizAttempts || []).filter(x => x.userId === id),
+    assessmentAttempts: (db.assessmentAttempts || []).filter(x => x.userId === id),
+    bookmarks: (db.bookmarks || []).filter(x => x.userId === id),
+    assignmentSubmissions: (db.assignmentSubmissions || []).filter(x => x.userId === id),
     certificates: db.certificates.filter(x => x.userId === id), notes: (db.notes || []).filter(x => x.userId === id),
     conversations: (db.conversations || []).filter(x => x.userId === id), reports: (db.reports || []).filter(x => x.userId === id),
     projects: (db.projects || []).filter(x => x.userId === id), dailyCompletions: (db.dailyCompletions || []).filter(x => x.userId === id),
@@ -289,55 +442,186 @@ app.delete('/api/auth/account', requireAuth, (req, res) => {
 // ---------- learning ----------
 app.get('/api/settings', (req, res) => res.json({ settings: publicSettings(), gptEnabled: !!OPENAI_API_KEY })); // allow-listed only — never adminUsername/adminSalt/adminHash
 app.get('/api/modules', requireAuth, (req, res) => {
-  const approved = (db.customLessons || []).filter(l => l.status === 'approved');
-  res.json({ modules: modules.map(m => ({ id: m.id, title: m.title, level: m.level, description: m.description,
-    lessons: [...m.lessons, ...approved.filter(l => l.moduleId === m.id).map(l => ({ id: l.id, title: l.title, content: l.content || '', keyPoints: ['Custom lesson approved by the owner.'], assignment: 'Apply this lesson on a real page and measure the result.' }))],
-    quizCount: m.quiz.length })) });
+  // New structure by default (levels -> courses -> lessons, full content,
+  // quiz/assessment answers stripped). ?legacy=1 serves the OLD 7-module
+  // shape synthesised from the new data, for code still expecting it.
+  if (req.query.legacy === '1') return res.json({ modules: legacyModulesShape(), legacy: true,
+    note: 'Legacy 7-module shape. The module quizzes have retired; use /api/curriculum for the current 3-level, 37-course structure.' });
+  res.json(publicCurriculum());
 });
+app.get('/api/curriculum', requireAuth, (req, res) => res.json(publicCurriculum()));
 app.get('/api/progress', requireAuth, (req, res) => {
   const p = db.progress.filter(x => x.userId === req.user.id);
   const q = db.quizAttempts.filter(x => x.userId === req.user.id);
   const points = computePoints(req.user.id);
   // quizAttempts = legacy field (ALL rows incl. exam, kept for the current
   // frontend). examAttempts = exam rows only; quizOnlyAttempts = quiz rows only.
-  res.json({ completed: p.map(x => x.lessonId), quizAttempts: q, quizOnlyAttempts: q.filter(x => x.type !== 'exam'), examAttempts: q.filter(x => x.type === 'exam'), points, tier: tierFor(points) });
+  // lessonQuizAttempts / assessmentAttempts = the new gated-quiz records.
+  res.json({ completed: p.map(x => x.lessonId), quizAttempts: q, quizOnlyAttempts: q.filter(x => x.type !== 'exam'), examAttempts: q.filter(x => x.type === 'exam'),
+    lessonQuizAttempts: (db.lessonQuizAttempts || []).filter(x => x.userId === req.user.id),
+    assessmentAttempts: (db.assessmentAttempts || []).filter(x => x.userId === req.user.id),
+    points, tier: tierFor(points), summary: buildLearnSummary(req.user.id) });
 });
+app.get('/api/learn/summary', requireAuth, (req, res) => res.json(buildLearnSummary(req.user.id)));
 app.post('/api/progress/complete', requireAuth, (req, res) => {
   const { lessonId } = req.body || {};
   if (!lessonId) return res.status(400).json({ error: 'lessonId required' });
-  const validIds = new Set(modules.flatMap(m => m.lessons.map(l => l.id)));
+  const validIds = new Set(ALL_LESSONS.map(l => l.id));
   (db.customLessons || []).filter(l => l.status === 'approved').forEach(l => validIds.add(l.id));
   if (!validIds.has(lessonId)) return res.status(400).json({ error: 'Unknown lessonId.' });
+  // Completion gate (audit P0.3): a curriculum lesson completes ONLY after
+  // its 3-question quiz was passed 3/3. No more one-click completion.
+  // Admin-approved custom lessons have no quiz and stay ungated.
+  if (findLesson(lessonId)) {
+    const passed = (db.lessonQuizAttempts || []).some(x => x.userId === req.user.id && x.lessonId === lessonId && x.passed);
+    if (!passed) return res.status(403).json({ error: 'Complete the lesson quiz first — you need 3/3 to mark this lesson complete.', quizPassed: false,
+      quizUrl: '/api/lessons/' + lessonId + '/quiz' });
+  }
   if (!db.progress.find(x => x.userId === req.user.id && x.lessonId === lessonId)) { db.progress.push({ userId: req.user.id, lessonId, at: new Date().toISOString() }); saveDb(db); }
   res.json({ ok: true });
 });
-app.get('/api/quiz/:moduleId', requireAuth, (req, res) => {
-  const m = modules.find(x => x.id === req.params.moduleId); if (!m) return res.status(404).json({ error: 'Module not found' });
-  // Questions only — answers stay server-side; grading is POST /api/quiz/submit.
-  res.json({ moduleId: m.id, title: m.title, passMark: db.settings.quizPassMark || 70, questions: m.quiz.map(q => ({ q: q.q, options: q.options })) });
+// ---------- per-lesson quizzes (gated completion) ----------
+// One-time token flow, same pattern as the exam: GET issues shuffled
+// questions + a token; POST grades server-side against the issued set.
+// Pass = 3/3 (map §6 Q3). Unlimited retakes; every attempt is stored.
+const lessonQuizTokens = new Map();
+const assessmentTokens = new Map();
+app.get('/api/lessons/:lessonId/quiz', requireAuth, (req, res) => {
+  const lesson = findLesson(req.params.lessonId);
+  if (!lesson) return res.status(404).json({ error: 'Lesson not found.' });
+  const { questions, answers } = shuffleQuestions(lesson.quiz);
+  const t = token();
+  lessonQuizTokens.set(t, { userId: req.user.id, lessonId: lesson.id, answers, optionCounts: questions.map(q => q.options.length), issuedAt: Date.now(), used: false });
+  res.json({ lessonId: lesson.id, title: lesson.title, courseId: lesson.courseId, questions, token: t, passMark: '3/3' });
 });
-app.post('/api/quiz/submit', requireAuth, (req, res) => {
-  const { moduleId, answers } = req.body || {};
-  const m = modules.find(x => x.id === moduleId); if (!m) return res.status(404).json({ error: 'Module not found' });
-  let score = 0; const results = m.quiz.map((q, i) => { const ok = answers && answers[i] === q.answer; if (ok) score++; return { question: q.q, correct: q.answer, chosen: answers ? answers[i] : null, ok, explanation: q.explanation }; });
-  const pct = Math.round(score / m.quiz.length * 100);
-  const passed = pct >= (db.settings.quizPassMark || 70);
-  const attempt = { id: uid('q'), userId: req.user.id, moduleId, score, total: m.quiz.length, pct, passed, at: new Date().toISOString() };
-  db.quizAttempts.push(attempt);
+app.post('/api/lessons/:lessonId/quiz/submit', requireAuth, (req, res) => {
+  const lesson = findLesson(req.params.lessonId);
+  if (!lesson) return res.status(404).json({ error: 'Lesson not found.' });
+  const { answers, token: qt } = req.body || {};
+  if (!qt || !lessonQuizTokens.has(qt)) return res.status(400).json({ error: 'Quiz token required. Get the questions first from GET /api/lessons/' + lesson.id + '/quiz.' });
+  const issued = lessonQuizTokens.get(qt);
+  if (issued.userId !== req.user.id || issued.lessonId !== lesson.id) return res.status(400).json({ error: 'Quiz token does not match this lesson or user.' });
+  if (issued.used) return res.status(400).json({ error: 'This quiz token has already been used. Get fresh questions to retry.' });
+  issued.used = true; lessonQuizTokens.delete(qt);
+  if (!Array.isArray(answers) || answers.length !== lesson.quiz.length) return res.status(400).json({ error: 'Answers must match the ' + lesson.quiz.length + ' issued questions.' });
+  if (answers.some((a, i) => !Number.isInteger(a) || a < 0 || a >= issued.optionCounts[i])) return res.status(400).json({ error: 'Each answer must be a valid option index for its question.' });
+  let score = 0;
+  const results = lesson.quiz.map((q, i) => { const ok = answers[i] === issued.answers[i]; if (ok) score++; return { question: q.q, chosen: answers[i], correct: issued.answers[i], ok, explanation: q.explanation }; });
+  const passed = score === lesson.quiz.length; // 3/3
+  const attempt = { id: uid('lq'), userId: req.user.id, lessonId: lesson.id, score, total: lesson.quiz.length, pct: Math.round(score / lesson.quiz.length * 100), passed, answers: answers.slice(), at: new Date().toISOString() };
+  db.lessonQuizAttempts.push(attempt);
+  if (passed && !db.progress.find(x => x.userId === req.user.id && x.lessonId === lesson.id)) db.progress.push({ userId: req.user.id, lessonId: lesson.id, at: new Date().toISOString() });
+  const completed = !!db.progress.find(x => x.userId === req.user.id && x.lessonId === lesson.id);
+  saveDb(db);
+  const next = lesson.nextLessonId ? findLesson(lesson.nextLessonId) : null;
+  res.json({ score, total: lesson.quiz.length, pct: attempt.pct, passed, results, completed,
+    nextLessonId: lesson.nextLessonId || null, nextLessonTitle: next ? next.title : null,
+    message: passed ? 'Lesson complete — 3/3.' + (next ? ' Next: ' + next.title + '.' : ' That was the last lesson.') : 'Not passed yet — you need 3/3 to complete this lesson. Review the explanations and retry.' });
+});
+
+// ---------- per-course assessments ----------
+// Same token pattern. 8 questions, pass mark 70% (map §6 Q2), time limit
+// from the course assessment (10 min) + 5-minute grace, enforced server-side.
+// Certificate: pass AND all lessons in the course complete.
+app.get('/api/courses/:courseId/assessment', requireAuth, (req, res) => {
+  const course = findCourse(req.params.courseId);
+  if (!course) return res.status(404).json({ error: 'Course not found.' });
+  const { questions, answers } = shuffleQuestions(course.assessment.questions);
+  const t = token();
+  assessmentTokens.set(t, { userId: req.user.id, courseId: course.id, answers, optionCounts: questions.map(q => q.options.length), issuedAt: Date.now(), used: false });
+  res.json({ courseId: course.id, title: course.assessment.title, passMark: course.assessment.passMark,
+    timeLimitMinutes: course.assessment.timeLimitMinutes, questions, token: t });
+});
+app.post('/api/courses/:courseId/assessment/submit', requireAuth, (req, res) => {
+  const course = findCourse(req.params.courseId);
+  if (!course) return res.status(404).json({ error: 'Course not found.' });
+  const { answers, token: at } = req.body || {};
+  if (!at || !assessmentTokens.has(at)) return res.status(400).json({ error: 'Assessment token required. Get the questions first from GET /api/courses/' + course.id + '/assessment.' });
+  const issued = assessmentTokens.get(at);
+  if (issued.userId !== req.user.id || issued.courseId !== course.id) return res.status(400).json({ error: 'Assessment token does not match this course or user.' });
+  if (issued.used) return res.status(400).json({ error: 'This assessment token has already been used. Start a new assessment.' });
+  const limitMs = ((course.assessment.timeLimitMinutes || 10) + 5) * 60 * 1000; // time limit + 5-minute grace
+  if (Date.now() - issued.issuedAt > limitMs) { assessmentTokens.delete(at); return res.status(400).json({ error: 'Assessment time expired (limit ' + (course.assessment.timeLimitMinutes || 10) + ' minutes + 5 minute grace). Start a new assessment.' }); }
+  issued.used = true; assessmentTokens.delete(at);
+  if (!Array.isArray(answers) || answers.length !== course.assessment.questions.length) return res.status(400).json({ error: 'Answers must match the ' + course.assessment.questions.length + ' issued questions.' });
+  if (answers.some((a, i) => !Number.isInteger(a) || a < 0 || a >= issued.optionCounts[i])) return res.status(400).json({ error: 'Each answer must be a valid option index for its question.' });
+  let score = 0;
+  const results = course.assessment.questions.map((q, i) => { const ok = answers[i] === issued.answers[i]; if (ok) score++; return { question: q.q, lessonId: q.lessonId, chosen: answers[i], correct: issued.answers[i], ok, explanation: q.explanation }; });
+  const total = course.assessment.questions.length;
+  const pct = Math.round(score / total * 100);
+  const passed = pct >= (course.assessment.passMark || db.settings.quizPassMark || 70);
+  const attempt = { id: uid('aa'), userId: req.user.id, courseId: course.id, score, total, pct, passed, at: new Date().toISOString() };
+  db.assessmentAttempts.push(attempt);
   let certificate = null, certificateHint = null;
   if (passed) {
-    const totalDone = db.progress.filter(x => x.userId === req.user.id).length;
-    const done = m.lessons.every(l => db.progress.find(x => x.userId === req.user.id && x.lessonId === l.id));
-    if (totalDone >= 5 && done) certificate = issueCertificate(req.user.id, moduleId, m.title).cert;
-    else {
-      const missing = [];
-      if (totalDone < 5) missing.push('complete ' + (5 - totalDone) + ' more lesson(s) — you have ' + totalDone + ' of the 5 needed');
-      if (!done) missing.push('complete all lessons in ' + m.title);
-      certificateHint = 'You passed, but no certificate yet: ' + missing.join(' and ') + '.';
-    }
+    const missing = (course.lessons || []).filter(l => !db.progress.find(x => x.userId === req.user.id && x.lessonId === l.id));
+    if (missing.length === 0) certificate = issueCertificate(req.user.id, course.id, course.title + ' — Course Certificate').cert;
+    else certificateHint = 'You passed the assessment, but no certificate yet: complete all lessons in ' + course.title + ' first (' + missing.length + ' remaining).';
   }
   saveDb(db);
-  res.json({ score, total: m.quiz.length, pct, passed, results, certificate, certificateHint });
+  res.json({ score, total, pct, passed, results, certificate, certificateHint });
+});
+
+// ---------- bookmarks (per-user, per-lesson) ----------
+app.get('/api/bookmarks', requireAuth, (req, res) => res.json({ bookmarks: (db.bookmarks || []).filter(b => b.userId === req.user.id) }));
+app.post('/api/bookmarks', requireAuth, (req, res) => {
+  const { lessonId } = req.body || {};
+  if (!findLesson(lessonId)) return res.status(404).json({ error: 'Lesson not found.' });
+  const ex = (db.bookmarks || []).find(b => b.userId === req.user.id && b.lessonId === lessonId);
+  if (ex) return res.json({ bookmark: ex, already: true });
+  const b = { id: uid('bm'), userId: req.user.id, lessonId, at: new Date().toISOString() };
+  db.bookmarks.push(b); saveDb(db); res.json({ bookmark: b });
+});
+app.delete('/api/bookmarks/:lessonId', requireAuth, (req, res) => {
+  const b = (db.bookmarks || []).find(x => x.lessonId === req.params.lessonId && x.userId === req.user.id);
+  if (!b) return res.status(404).json({ error: 'Bookmark not found.' });
+  db.bookmarks = db.bookmarks.filter(x => x.id !== b.id); saveDb(db); res.json({ ok: true });
+});
+
+// ---------- assignments (exercise submissions — owner review, no auto-grade) ----------
+app.get('/api/assignments', requireAuth, (req, res) => {
+  const subs = (db.assignmentSubmissions || []).filter(a => a.userId === req.user.id).sort((a, b) => new Date(b.at) - new Date(a.at));
+  const completedSet = new Set(db.progress.filter(x => x.userId === req.user.id).map(x => x.lessonId));
+  const next = ALL_LESSONS.find(l => !completedSet.has(l.id));
+  const reachedIds = new Set([...completedSet, ...subs.map(s => s.lessonId)]);
+  if (next) reachedIds.add(next.id);
+  const tasks = ALL_LESSONS.filter(l => reachedIds.has(l.id)).map(l => ({ lessonId: l.id, title: l.title, courseId: l.courseId,
+    task: l.exercise.task, deliverable: l.exercise.deliverable, criteria: l.exercise.criteria,
+    status: subs.some(s => s.lessonId === l.id) ? 'submitted' : 'not-started' }));
+  res.json({ assignments: subs, tasks });
+});
+app.post('/api/assignments/submit', requireAuth, (req, res) => {
+  const { lessonId, text } = req.body || {};
+  const lesson = findLesson(lessonId);
+  if (!lesson) return res.status(404).json({ error: 'Lesson not found.' });
+  const t = String(text || '').trim();
+  if (!t) return res.status(400).json({ error: 'Submission text cannot be empty.' });
+  if (Buffer.byteLength(t, 'utf8') > 10000) return res.status(400).json({ error: 'Submission is too long — maximum 10000 characters.' });
+  const s = { id: uid('as'), userId: req.user.id, lessonId, text: t, status: 'submitted', at: new Date().toISOString() };
+  db.assignmentSubmissions.push(s); saveDb(db);
+  res.json({ submission: s, evaluationCriteria: lesson.exercise.criteria,
+    note: 'Submitted for owner review. There is no automatic grade — status stays "submitted" until the owner reviews it.' });
+});
+
+// ---------- legacy module quizzes: RETIRED (all 3 batches done, map §5) ----------
+// All 35 legacy questions were re-authored into lesson quizzes (§3.6), so
+// there is nothing left to serve here. A clean 410 points at the new homes
+// instead of breaking silently or pretending the quiz still exists.
+function legacyQuizGone(id) {
+  const legacy = LEGACY_MODULES[id];
+  if (!legacy) return null;
+  return { error: 'The ' + legacy.title + ' module quiz has retired. Its questions now live as lesson quizzes and course assessments.',
+    retired: true, moduleId: legacy.id, replacedByCourses: legacy.replacedByCourses, quizMapping: legacy.quizMapping };
+}
+app.get('/api/quiz/:moduleId', requireAuth, (req, res) => {
+  const gone = legacyQuizGone(req.params.moduleId);
+  if (gone) return res.status(410).json(gone);
+  return res.status(404).json({ error: 'Module not found' });
+});
+app.post('/api/quiz/submit', requireAuth, (req, res) => {
+  const gone = legacyQuizGone((req.body || {}).moduleId);
+  if (gone) return res.status(410).json(gone);
+  return res.status(404).json({ error: 'Module not found' });
 });
 app.get('/api/certificates', requireAuth, (req, res) => res.json({ certificates: db.certificates.filter(c => c.userId === req.user.id) }));
 
@@ -458,7 +742,7 @@ const KB3 = [
   { cat: 'AEO', keys: ['faq', 'faq optimization', 'faq optimisation', 'question-based', 'question keywords'], specialist: 'AEO Specialist', lesson: { id: 'm6l4', title: 'FAQ Optimisation', module: 'AEO — Answer Engine Optimization' }, task: 'Add an FAQ section to one page with 3 real customer questions, each answered in 40–60 words, and add matching FAQPage schema.', short: 'FAQ optimisation: collect the real questions your audience asks, answer each in 40–60 words on the page, and add FAQPage schema with the exact same questions and answers.', ur: '', answer: 'FAQ optimisation means building a questions-and-answers section that does three jobs: it answers real customer questions, it can win FAQ rich results, and it feeds voice assistants and AI answers.\n- Collect real questions: support emails, comments, People Also Ask, Search Console queries.\n- Answer each in 40–60 words, directly, in the first sentence.\n- Add FAQPage schema with the exact same questions and answers that appear on the page.', detail: 'FAQ rules that matter:\n1. Real questions only — invented questions nobody asks will not rank.\n2. One question per heading, answered immediately underneath.\n3. Schema must match the visible text exactly — Google ignores mismatched FAQ schema.\n4. Do not use FAQ schema for advertising or content that is not a real Q&A.\n5. Update answers when facts change.\nUse the FAQ Analysis tool here — it counts the real Q&A pairs on a live page and checks for FAQPage schema.', example: 'A hosting company adds "How long does it take to set up hosting?" — answer: "About 10 minutes. After payment, your account is created automatically and the login details arrive by email." That answer appears in search as an FAQ rich result.' },
   { cat: 'AEO', keys: ['voice search', 'voice', 'conversational search', 'siri', 'alexa', 'google assistant'], specialist: 'AEO Specialist', lesson: { id: 'm6l6', title: 'Voice & Conversational Search', module: 'AEO — Answer Engine Optimization' }, task: 'Ask your phone one question about your business out loud — does your site give the answer in a form a voice assistant could read?', short: 'Voice search is spoken questions, usually longer and conversational ("where is the nearest pharmacy open now?"). Optimise with natural question phrases, short direct answers, and complete local info.', ur: '', answer: 'Voice search is people asking questions out loud — to a phone, a smart speaker, or a car. Voice queries are usually longer and more conversational than typed ones: "where is the nearest pharmacy open now?" instead of "pharmacy Lahore". A voice assistant usually reads out ONE answer, so the page that gives the clearest direct answer wins.', detail: 'Optimise for voice:\n1. Target natural question phrases, not short keywords — write the way people speak.\n2. Answer in 30–50 words, in plain language, right under the question heading.\n3. Keep local info complete and current: address, hours, phone — voice searches are often local ("near me").\n4. Fast, mobile-friendly pages — voice search happens on phones.\n5. FAQPage schema helps assistants find and read your answers.\nVoice search and AEO are the same skill: one clear question, one direct answer.', example: 'Someone asks "What time does the bakery in Gulberg open?" The assistant reads the answer from the bakery page that says "Our Gulberg bakery opens at 8 AM daily" — because that page answers the question directly.' },
   { cat: 'SEO', keys: ['search console', 'analytics', 'ga4', 'gsc', 'google analytics'], specialist: 'Website Audit Specialist', lesson: { id: 'm7l1', title: 'Google Search Console', module: 'Practical AI SEO Tools' }, task: 'Open Search Console → Performance and find one keyword you rank 5–20 for — that page is your fastest win.', short: 'Search Console (free) shows which queries bring clicks, which pages are indexed, and errors — check it weekly. GA4 shows what visitors do after they arrive.', ur: '', answer: 'Google Search Console (free) shows which queries bring clicks, which pages are indexed, and errors — check it weekly. GA4 shows what visitors do after they arrive (pages, time, conversions). Connect both, and review the Queries report to find keywords you rank 5–20 for — improving those pages is the fastest win.', detail: 'Use Search Console every week:\n1. Performance → Queries: sort by impressions, find keywords at positions 5–20.\n2. Improve those pages: better title, direct answer first, more depth, internal links.\n3. Pages: fix "not indexed" errors — check whether the page should be indexed at all.\n4. Core Web Vitals: fix the worst URLs first (mobile).\n5. Links: see who links to you and which of your pages get the most internal links.\n6. GA4: check which landing pages actually convert, not just which get traffic.', example: 'A page ranks #9 for "best sourdough recipe" with 2,000 impressions but only 40 clicks. A better title and a direct answer in the first paragraph lift it to #4 and 300 clicks — no new content needed.' },
-  { cat: 'SEO', keys: ['30-day', '30 day', 'roadmap', '30-day roadmap', '30 day plan', 'learning roadmap'], specialist: 'SEO Strategy Specialist', lesson: { id: 'm1l1', title: 'What is SEO?', module: 'SEO Fundamentals' }, task: 'Do lesson 1 of SEO Fundamentals today, then take its quiz.', short: '30-day SEO roadmap: Week 1 fundamentals + Search Console setup, Week 2 on-page fixes, Week 3 technical fixes, Week 4 content + backlinks. One real site, one fix at a time.', ur: '', answer: 'Here is a practical 30-day SEO learning roadmap — one real site, one fix at a time:\n- **Days 1–7: Fundamentals.** How search works, search intent, keyword research. Set up Google Search Console and GA4.\n- **Days 8–14: On-page.** Fix titles, meta descriptions, headings and internal links on your 10 most important pages.\n- **Days 15–21: Technical.** Sitemap, robots.txt, canonicals, speed (Core Web Vitals) and mobile checks.\n- **Days 22–30: Content + off-page.** Publish 2 strong pages, start one outreach email a day, and learn GEO/AEO basics so your content can be cited by AI.', detail: 'How to stick to it:\n1. Do one lesson a day in Learning Paths, in order, and take each module quiz.\n2. Apply every lesson to the same real site the same day — theory without practice does not stick.\n3. Every Sunday, check Search Console: what moved, what did not, and what to fix next week.\n4. By day 30, do a full audit of your site with the Website Audit tool and write down the 10 fixes for next month.\nThis roadmap is a learning plan, not a ranking guarantee — real ranking takes consistent work over months.', example: 'Day 8: you fix the titles on your 10 top pages. Day 9: meta descriptions. By day 14 your click-through rate in Search Console is already higher — the first visible result of the plan.' },
+  { cat: 'SEO', keys: ['30-day', '30 day', 'roadmap', '30-day roadmap', '30 day plan', 'learning roadmap'], specialist: 'SEO Strategy Specialist', lesson: { id: 'm1l1', title: 'What is SEO?', module: 'SEO Fundamentals' }, task: 'Do lesson 1 of SEO Fundamentals today, then take its quiz.', short: '30-day SEO roadmap: Week 1 fundamentals + Search Console setup, Week 2 on-page fixes, Week 3 technical fixes, Week 4 content + backlinks. One real site, one fix at a time.', ur: '', answer: 'Here is a practical 30-day SEO learning roadmap — one real site, one fix at a time:\n- **Days 1–7: Fundamentals.** How search works, search intent, keyword research. Set up Google Search Console and GA4.\n- **Days 8–14: On-page.** Fix titles, meta descriptions, headings and internal links on your 10 most important pages.\n- **Days 15–21: Technical.** Sitemap, robots.txt, canonicals, speed (Core Web Vitals) and mobile checks.\n- **Days 22–30: Content + off-page.** Publish 2 strong pages, start one outreach email a day, and learn GEO/AEO basics so your content can be cited by AI.', detail: 'How to stick to it:\n1. Do one lesson a day in Learning Paths, in order, and take each lesson quiz.\n2. Apply every lesson to the same real site the same day — theory without practice does not stick.\n3. Every Sunday, check Search Console: what moved, what did not, and what to fix next week.\n4. By day 30, do a full audit of your site with the Website Audit tool and write down the 10 fixes for next month.\nThis roadmap is a learning plan, not a ranking guarantee — real ranking takes consistent work over months.', example: 'Day 8: you fix the titles on your 10 top pages. Day 9: meta descriptions. By day 14 your click-through rate in Search Console is already higher — the first visible result of the plan.' },
   { cat: 'SEO', keys: ['strategy', 'seo strategy', 'create seo strategy', 'seo plan', 'how to start seo', 'where to start', 'study plan', 'learn seo'], specialist: 'SEO Strategy Specialist', lesson: { id: 'm1l1', title: 'What is SEO?', module: 'SEO Fundamentals' }, task: 'Write your one-page SEO strategy: one goal, one audience, 10 keywords, 3 competitors to watch.', short: 'An SEO strategy is one page: one goal, one audience, the keywords that matter, the pages that will win them, and how you will measure it. Start with the goal, not with tactics.', ur: '', answer: 'An SEO strategy is a simple plan: one goal, one audience, the keywords that matter, the pages that will win them, and how you will measure success. Start with the goal — "more calls from Lahore", "more course signups" — not with tactics.', detail: 'Build your strategy in 5 steps:\n1. **Goal:** one measurable goal (e.g. "double organic calls in 6 months").\n2. **Audience:** who exactly, and what do they search for?\n3. **Keywords:** 10–20 keywords grouped by intent (learn / compare / buy).\n4. **Pages:** one page per keyword group — what exists, what must be written, what must be fixed.\n5. **Measure:** Search Console clicks and positions, reviewed weekly. If a page stalls at positions 5–20, improve it before writing new pages.\nCommon mistake: writing 50 thin pages before fixing the 10 you already have. Fix first, then expand.', example: 'Goal: more bakery orders from Lahore. Keywords: "birthday cake Lahore", "custom cakes Gulberg", "wedding cake prices Lahore". Pages: one strong page per keyword + a complete Google Business Profile. Measure: calls from Maps and Search Console clicks, every Sunday.' },
 ];
 
@@ -469,9 +753,10 @@ const KB3 = [
 const RETRIEVE_STOP = new Set('what,how,why,when,where,who,which,that,this,these,those,with,from,about,into,does,doing,explai,please,tell,show,give,more,again,simple,easy,short,long,detail,step,steps,guide,learn,teach,understand,mean,means,the,and,for,are,was,were,been,have,has,your,you,can,could,would,should,there,their,them,then,than,also,just,like,very,only,into,over,under,after,before'.split(','));
 function lessonPassages() {
   const out = [];
-  for (const m of modules) for (const l of m.lessons) {
-    const text = (l.content || '') + ' ' + (l.keyPoints || []).join(' ') + ' ' + (l.assignment || '');
-    out.push({ lessonId: l.id, title: l.title, module: m.title, text });
+  for (const l of ALL_LESSONS) {
+    const course = COURSE_OF_LESSON.get(l.id);
+    const text = (l.intro || '') + ' ' + (l.explanation || '') + ' ' + (l.objectives || []).join(' ') + ' ' + ((l.exercise && l.exercise.task) || '');
+    out.push({ lessonId: l.id, title: l.title, module: course ? course.title : l.level, text });
   }
   return out;
 }
@@ -729,7 +1014,7 @@ app.post('/api/tutor', requireAuth, async (req, res) => {
   // No KB match and nothing retrieved from the lessons: say so honestly,
   // point at the closest lessons, and offer a choice — never fabricate.
   if (!entry && retrieved.length === 0) {
-    return res.json({ reply: 'That topic is not covered in my lessons yet, so I will not guess an answer. I can teach you SEO, GEO and AEO from the 7 modules — pick one of these, or rephrase your question:\n\n- **SEO Fundamentals** — how search works, keywords, intent\n- **Technical SEO** — sitemaps, canonicals, speed, Core Web Vitals\n- **GEO** — getting cited by AI search\n- **AEO** — featured snippets and direct answers', source: 'knowledge-base', specialist: 'SEO Specialist', sources: [{ type: 'verified', text: 'No matching lesson or knowledge entry was found for this question.' }], nextStep: tutorNextStep(null, null), followUps: ['What is SEO?', 'Explain GEO', 'Explain AEO'], options: ['SEO basics', 'GEO / AI search', 'AEO / featured snippets'], docAnalysis });
+    return res.json({ reply: 'That topic is not covered in my lessons yet, so I will not guess an answer. I can teach you SEO, GEO and AEO from the 3 levels and 37 courses — pick one of these, or rephrase your question:\n\n- **SEO Fundamentals** — how search works, keywords, intent\n- **Technical SEO** — sitemaps, canonicals, speed, Core Web Vitals\n- **GEO** — getting cited by AI search\n- **AEO** — featured snippets and direct answers', source: 'knowledge-base', specialist: 'SEO Specialist', sources: [{ type: 'verified', text: 'No matching lesson or knowledge entry was found for this question.' }], nextStep: tutorNextStep(null, null), followUps: ['What is SEO?', 'Explain GEO', 'Explain AEO'], options: ['SEO basics', 'GEO / AI search', 'AEO / featured snippets'], docAnalysis });
   }
   // Retrieval-only match (no KB entry, but a lesson covers it): answer from
   // the real lesson passage and cite it.
@@ -983,13 +1268,21 @@ app.post('/api/content', requireAuth, async (req, res) => {
   res.json(Object.assign({}, payload, { reportId: rep.id }));
 });
 app.get('/api/exam', requireAuth, (req, res) => {
-  const all = modules.flatMap(m => m.quiz.map(q => ({ ...q, module: m.title })));
-  const picked = [...all].sort(() => 0.5 - Math.random()).slice(0, 15);
-  // The issued set is stored server-side, keyed by a one-time token.
-  // The client never supplies questions on submit (C3) and never sees answers.
+  // 20 questions drawn from the 37 course assessments (map §6 Q8: at least
+  // 5 per level), options shuffled server-side. The issued set is stored
+  // server-side, keyed by a one-time token. The client never supplies
+  // questions on submit (C3) and never sees answers.
+  const pool = ALL_COURSES.flatMap(c => (c.assessment.questions || []).map(q => ({ ...q, courseId: c.id, course: c.title, level: c.level })));
+  const byLevel = { Beginner: [], Intermediate: [], Advanced: [] };
+  for (const q of pool) (byLevel[q.level] || (byLevel[q.level] = [])).push(q);
+  const shuffled = a => [...a].sort(() => 0.5 - Math.random());
+  const picked = [];
+  for (const lv of ['Beginner', 'Intermediate', 'Advanced']) picked.push(...shuffled(byLevel[lv]).slice(0, 5));
+  picked.push(...shuffled(pool.filter(q => !picked.includes(q))).slice(0, 20 - picked.length));
+  const { questions, answers } = shuffleQuestions(shuffled(picked));
   const examToken = token();
-  examTokens.set(examToken, { userId: req.user.id, questions: picked.map(q => ({ q: q.q, options: q.options, answer: q.answer, module: q.module })), issuedAt: Date.now(), used: false });
-  res.json({ minutes: db.settings.examMinutes || 20, passMark: db.settings.examPassMark || 70, token: examToken, questions: picked.map(q => ({ q: q.q, options: q.options, module: q.module })) });
+  examTokens.set(examToken, { userId: req.user.id, questions: questions.map((q, i) => ({ q: q.q, options: q.options, answer: answers[i], course: q.course, level: q.level })), issuedAt: Date.now(), used: false });
+  res.json({ minutes: db.settings.examMinutes || 20, passMark: db.settings.examPassMark || 70, token: examToken, questions: questions.map(q => ({ q: q.q, options: q.options, course: q.course, level: q.level })) });
 });
 app.post('/api/exam/submit', requireAuth, (req, res) => {
   const { answers, token: examToken } = req.body || {};
@@ -1000,7 +1293,7 @@ app.post('/api/exam/submit', requireAuth, (req, res) => {
   const limitMs = ((db.settings.examMinutes || 20) + 5) * 60 * 1000; // examMinutes + 5-minute grace, enforced server-side
   if (Date.now() - issued.issuedAt > limitMs) { examTokens.delete(examToken); return res.status(400).json({ error: 'Exam time expired (limit ' + (db.settings.examMinutes || 20) + ' minutes + 5 minute grace). Start a new exam.' }); }
   issued.used = true; examTokens.delete(examToken);
-  if (!Array.isArray(answers) || answers.length !== issued.questions.length) return res.status(400).json({ error: 'Answers must match the 15 issued questions.' });
+  if (!Array.isArray(answers) || answers.length !== issued.questions.length) return res.status(400).json({ error: 'Answers must match the ' + issued.questions.length + ' issued questions.' });
   let score = 0;
   issued.questions.forEach((qq, i) => { if (answers[i] === qq.answer) score++; });
   const total = issued.questions.length;
@@ -1530,7 +1823,14 @@ app.post('/api/admin/daily', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 app.post('/api/admin/lesson', requireAdmin, (req, res) => {
-  const l = { id: 'cl' + Date.now(), title: req.body.title, content: req.body.content || '', moduleId: req.body.moduleId || 'm1', status: req.body.status || 'pending', at: new Date().toISOString() };
+  // Map §6 Q6: the admin picks a course at approval time. During the
+  // transition a legacy moduleId is accepted and maps to the first course
+  // of that module's new home (m1 -> B02, m2 -> I05, m3 -> B07, m4 -> B08,
+  // m5 -> B11, m6 -> B10, m7 -> I10).
+  const courseId = (req.body.courseId && findCourse(req.body.courseId)) ? req.body.courseId : null;
+  const moduleId = req.body.moduleId || (courseId ? '' : 'm1');
+  const resolvedCourse = courseId || (moduleId ? (LEGACY_FIRST_COURSE[moduleId] || null) : null);
+  const l = { id: 'cl' + Date.now(), title: req.body.title, content: req.body.content || '', moduleId, courseId: resolvedCourse, status: req.body.status || 'pending', at: new Date().toISOString() };
   db.customLessons.push(l); saveDb(db); res.json({ lesson: l });
 });
 app.post('/api/admin/lesson/:id/:action', requireAdmin, (req, res) => {
@@ -1568,7 +1868,7 @@ app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
   if (!db.users.find(x => x.id === req.params.id)) return res.status(404).json({ error: 'User not found.' });
   deleteUserRows(req.params.id); saveDb(db); res.json({ ok: true });
 });
-const ADMIN_RECORD_COLLECTIONS = ['notes', 'quizAttempts', 'certificates', 'reports', 'conversations', 'dailyOverrides', 'customLessons'];
+const ADMIN_RECORD_COLLECTIONS = ['notes', 'quizAttempts', 'certificates', 'reports', 'conversations', 'dailyOverrides', 'customLessons', 'lessonQuizAttempts', 'assessmentAttempts', 'bookmarks', 'assignmentSubmissions'];
 app.delete('/api/admin/records/:collection/:id', requireAdmin, (req, res) => {
   const col = req.params.collection;
   if (!ADMIN_RECORD_COLLECTIONS.includes(col)) return res.status(400).json({ error: 'Unknown collection. Allowed: ' + ADMIN_RECORD_COLLECTIONS.join(', ') + '.' });
@@ -1583,6 +1883,10 @@ app.post('/api/admin/reset-progress/:id', requireAdmin, (req, res) => {
   if (!u) return res.status(404).json({ error: 'User not found.' });
   db.progress = db.progress.filter(x => x.userId !== u.id);
   db.quizAttempts = db.quizAttempts.filter(x => x.userId !== u.id);
+  db.lessonQuizAttempts = (db.lessonQuizAttempts || []).filter(x => x.userId !== u.id);
+  db.assessmentAttempts = (db.assessmentAttempts || []).filter(x => x.userId !== u.id);
+  db.bookmarks = (db.bookmarks || []).filter(x => x.userId !== u.id);
+  db.assignmentSubmissions = (db.assignmentSubmissions || []).filter(x => x.userId !== u.id);
   db.certificates = db.certificates.filter(x => x.userId !== u.id);
   saveDb(db); res.json({ ok: true });
 });
