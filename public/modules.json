@@ -1,0 +1,117 @@
+{
+  "generatedFrom": "lessons.js",
+  "modules": [
+    {
+      "id": "m1",
+      "title": "SEO Fundamentals",
+      "level": "Beginner",
+      "description": "What SEO is, how search engines work, and how people find content.",
+      "lessonCount": 6,
+      "lessonTitles": [
+        "What is SEO?",
+        "How Search Engines Work",
+        "Crawling, Indexing & Ranking",
+        "Search Intent",
+        "Keyword Research Basics",
+        "Competitor Analysis"
+      ],
+      "quizCount": 5
+    },
+    {
+      "id": "m2",
+      "title": "Technical SEO",
+      "level": "Intermediate",
+      "description": "Site architecture, sitemaps, speed, mobile, HTTPS and audits.",
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Website Architecture",
+        "XML Sitemaps & Robots.txt",
+        "Canonical URLs",
+        "Core Web Vitals & Speed",
+        "Mobile Optimisation",
+        "HTTPS, Redirects & Audits"
+      ],
+      "quizCount": 5
+    },
+    {
+      "id": "m3",
+      "title": "On-Page SEO",
+      "level": "Beginner",
+      "description": "Titles, meta descriptions, headings, links and content on the page.",
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Title Tags",
+        "Meta Descriptions",
+        "Heading Optimisation",
+        "Internal Linking",
+        "Image SEO",
+        "Content Optimisation & Keyword Placement"
+      ],
+      "quizCount": 5
+    },
+    {
+      "id": "m4",
+      "title": "Off-Page SEO",
+      "level": "Intermediate",
+      "description": "Backlinks, digital PR, brand mentions and authority.",
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Backlink Strategies",
+        "Link Building Outreach",
+        "Digital PR",
+        "Brand Mentions",
+        "Domain Authority",
+        "Competitor Backlink Analysis"
+      ],
+      "quizCount": 5
+    },
+    {
+      "id": "m5",
+      "title": "GEO — Generative Engine Optimization",
+      "level": "Advanced",
+      "description": "Optimising content so AI search engines cite and use it.",
+      "lessonCount": 6,
+      "lessonTitles": [
+        "What is GEO?",
+        "How AI Search Discovers Information",
+        "Content Structure for AI Visibility",
+        "Entity Optimisation & E-E-A-T",
+        "Citation-Worthy Content",
+        "Topical Authority & Brand Authority"
+      ],
+      "quizCount": 5
+    },
+    {
+      "id": "m6",
+      "title": "AEO — Answer Engine Optimization",
+      "level": "Advanced",
+      "description": "Winning featured snippets, FAQs, voice and direct answers.",
+      "lessonCount": 6,
+      "lessonTitles": [
+        "What is AEO?",
+        "Featured Snippets",
+        "Question-Based Keywords",
+        "FAQ Optimisation",
+        "Schema Markup for Answers",
+        "Voice & Conversational Search"
+      ],
+      "quizCount": 5
+    },
+    {
+      "id": "m7",
+      "title": "Practical AI SEO Tools",
+      "level": "Intermediate",
+      "description": "Search Console, GA4, Ahrefs, Semrush, Screaming Frog and AI tools.",
+      "lessonCount": 6,
+      "lessonTitles": [
+        "Google Search Console",
+        "Google Analytics 4",
+        "Ahrefs & Semrush",
+        "Screaming Frog",
+        "Google Keyword Planner",
+        "ChatGPT & AI SEO Tools"
+      ],
+      "quizCount": 5
+    }
+  ]
+}
